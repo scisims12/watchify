@@ -409,7 +409,7 @@ const onEnded = () => { if (joined && canControl() && socket.connected) socket.e
 
 function mountHtml5(url) {
   const el = document.createElement('video');
-  el.controls = false; el.playsInline = true; el.preload = 'metadata'; addMedia(el);
+  el.controls = false; el.playsInline = true; el.preload = 'auto'; addMedia(el);
   if (subtitleInfo) attachSubtitle(el);
   let buf = true;
   el.addEventListener('waiting', () => (buf = true));
@@ -418,7 +418,7 @@ function mountHtml5(url) {
   el.addEventListener('ended', onEnded);
   let hls, bad = false;
   let compatibleAudio = null, audioOffset = 0, audioSeq = 0, currentVolume = 1, currentMuted = false, currentRate = 1;
-  let fixEnabled = false, holdingVideo = false, wantsPlayback = false, localInternal = false;
+  let fixEnabled = false, holdingVideo = false, wantsPlayback = false, localInternal = false, holdSince = 0;
   const canFix = url.startsWith('/drive/');
   const internalChange = (fn) => {
     localInternal = true;
@@ -457,8 +457,8 @@ function mountHtml5(url) {
     };
     audio.onerror = () => {
       if (fixEnabled && sequence === audioSeq) {
-        $('baudio').textContent = 'Audio failed';
-        toast('Compatible audio failed. Check the server PowerShell for an FFmpeg error.');
+        toast('Compatible audio is unavailable, so playing the original sound.');
+        setAudioFix(false, false);
       }
     };
     if (wantsPlayback) audio.play().catch(() => toast('Tap Play to enable compatible audio.'));
@@ -491,7 +491,13 @@ function mountHtml5(url) {
   // MP3 starts at timestamp zero *relative to the requested offset*. Keep its
   // media clock aligned with the original video's absolute timestamp.
   const syncTimer = setInterval(() => {
-    if (!fixEnabled || holdingVideo || el.paused || !compatibleAudio || compatibleAudio.readyState < 2) return;
+    if (fixEnabled && holdingVideo) {
+      holdSince = holdSince || Date.now();
+      if (Date.now() - holdSince > 7000) { holdSince = 0; holdingVideo = false; internalChange(() => el.play().catch(autoplayMsg)); }
+      return;
+    }
+    holdSince = 0;
+    if (!fixEnabled || el.paused || !compatibleAudio || compatibleAudio.readyState < 2) return;
     const audio = compatibleAudio;
     const desired = el.currentTime - audioOffset;
     const drift = desired - audio.currentTime;
@@ -519,8 +525,9 @@ function mountHtml5(url) {
   }
   // Always enable Google Drive compatibility automatically. The player keeps
   // the internal control element for state updates, but it is not shown.
-  if (canFix) ready.then(() => {
-    setAudioFix(true, false);
+  if (canFix) ready.then(async () => {
+    // Only transcode when the soundtrack is something browsers cannot decode (AC-3/E-AC-3/DTS...); AAC/MP3/Opus play natively.
+    try { const p = await (await fetch(url.replace(/^\/drive\//, '/drive-probe/'))).json(); if (p && p.needsFix) setAudioFix(true, false); } catch (e) {}
   });
   el.onerror = () => toast(url.startsWith('/drive/') ? 'Google Drive could not stream this video. Allow Anyone with the link and downloads, or use Upload.' : 'This video cannot be played. For your own files, use MP4 (H.264). Phone videos in HEVC often fail.');
   el.onplay = el.onpause = () => { if (!localInternal && !holdingVideo) onLocal(!el.paused, el.currentTime); };

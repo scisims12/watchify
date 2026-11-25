@@ -15,6 +15,8 @@ const { Server } = require('socket.io');
 
 const app = express();
 const server = http.createServer(app);
+// Node's default 5-minute requestTimeout kills big uploads, and a 5s keep-alive makes Cloudflare/Render reset range requests.
+server.requestTimeout = 0; server.headersTimeout = 66000; server.keepAliveTimeout = 65000;
 // Small message buffer + fast ping so network drops are noticed quickly and oversized payloads are refused.
 const io = new Server(server, { maxHttpBufferSize: 1e5, pingInterval: 10000, pingTimeout: 8000 });
 const PORT = process.env.PORT || 3000;
@@ -148,7 +150,7 @@ const upload = multer({
 });
 
 app.use(express.static(path.join(__dirname, 'public')));
-app.use('/uploads', express.static(UP, { index: false, dotfiles: 'deny' })); // range requests supported; no directory listing
+app.use('/uploads', express.static(UP, { index: false, dotfiles: 'deny', maxAge: '1h' })); // range requests supported; no directory listing
 
 // OAuth 2.0 authorization-code flow: server receives and holds tokens, not the frontend.
 app.use('/google-drive', (req, res, next) => { res.set('Cache-Control', 'no-store'); next(); });
@@ -203,8 +205,19 @@ app.get('/google-drive/files', async (req, res) => {
 const DRIVE_ID = /^[A-Za-z0-9_-]{10,128}$/;
 const driveHost = (h) => h === 'drive.google.com' || h === 'drive.usercontent.google.com' || h.endsWith('.googleusercontent.com');
 let activeDriveStreams = 0;
+// Every seek used to redo DNS + the whole redirect chain. Cache both briefly (SSRF checks still run on every hop).
+const dnsCache = new Map(), driveUrlCache = new Map();
+async function cachedLookup(host) {
+  const hit = dnsCache.get(host);
+  if (hit && hit.exp > Date.now()) return hit.addrs;
+  const addrs = await dns.lookup(host, { all: true });
+  dnsCache.set(host, { addrs, exp: Date.now() + 60000 });
+  return addrs;
+}
 async function driveUpstream(id, range, signal) {
+  const cached = driveUrlCache.get(id);
   const attempts = [
+    ...(cached && cached.exp > Date.now() ? [cached.url] : []),
     `https://drive.usercontent.google.com/download?id=${encodeURIComponent(id)}&export=download&confirm=t`,
     `https://drive.google.com/uc?export=download&id=${encodeURIComponent(id)}&confirm=t`,
   ];
@@ -215,7 +228,7 @@ async function driveUpstream(id, range, signal) {
       if (target.protocol !== 'https:' || !driveHost(target.hostname) || target.username || target.password || target.port)
         throw new Error('Unsafe Google Drive redirect.');
       // DNS rebinding remains a residual risk, but HTTPS and strict Google-only hosts also limit exposure.
-      const addresses = await dns.lookup(target.hostname, { all: true });
+      const addresses = await cachedLookup(target.hostname);
       if (!addresses.length || addresses.some((a) => blockedAddress(a.address))) throw new Error('Unsafe Google Drive address.');
       const response = await fetch(target, { redirect: 'manual', signal, headers: { ...(range ? { Range: range } : {}), 'Accept-Encoding': 'identity' } });
       if ([301, 302, 303, 307, 308].includes(response.status)) {
@@ -226,8 +239,11 @@ async function driveUpstream(id, range, signal) {
         continue;
       }
       const type = response.headers.get('content-type') || '';
-      if ([200, 206].includes(response.status) && !/text\/html|application\/json|text\/plain/i.test(type))
+      if ([200, 206].includes(response.status) && !/text\/html|application\/json|text\/plain/i.test(type)) {
+        if (driveUrlCache.size > 200) driveUrlCache.clear();
+        driveUrlCache.set(id, { url: target.href, exp: Date.now() + 4 * 60000 });
         return { response, failures };
+      }
       failures.push(`${response.status} ${type.split(';')[0].slice(0, 45)}`);
       await response.body?.cancel();
       break;
@@ -274,16 +290,43 @@ app.get('/drive/:id', async (req, res) => {
     const type = upstream.headers.get('content-type') || '';
     res.status(upstream.status);
     res.set('Content-Type', /^video\/|^application\/octet-stream/i.test(type) ? type : 'application/octet-stream');
-    res.set('Cache-Control', 'private, no-store');
+    res.set('Cache-Control', 'private, max-age=3600'); // lets the browser re-use watched ranges when seeking back
     res.set('Accept-Ranges', 'bytes');
+    res.socket?.setNoDelay(true);
     for (const header of ['content-range', 'content-length']) if (upstream.headers.has(header)) res.set(header, upstream.headers.get(header));
     if (!upstream.body) { release(); return res.end(); }
-    Readable.fromWeb(upstream.body).on('data', refreshTimeout)
+    Readable.fromWeb(upstream.body, { highWaterMark: 4 << 20 }).on('data', refreshTimeout)
       .on('error', () => res.destroy()).on('end', release).pipe(res);
   } catch (e) {
     release();
     if (!res.headersSent && !res.destroyed) res.status(502).json({ error: 'Could not stream this Google Drive video.' });
   }
+});
+
+// Codec probe: transcode the soundtrack only when browsers truly cannot decode it (AC-3, E-AC-3, DTS, TrueHD...).
+const NATIVE_AUDIO = /^(aac|mp3|mp2|opus|vorbis|flac|pcm_\w+)$/;
+app.get('/drive-probe/:id', (req, res) => {
+  const id = req.params.id, room = rooms[cleanCode(req.query.room)], token = String(req.query.token || '');
+  if (!DRIVE_ID.test(id) || !room || !room.driveToken || room.video?.driveId !== id ||
+    !/^[a-f0-9]{64}$/.test(token) || !crypto.timingSafeEqual(Buffer.from(token), Buffer.from(room.driveToken)))
+    return res.status(403).json({ error: 'Not part of an active room.' });
+  res.set('Cache-Control', 'no-store');
+  if (room.driveProbe?.id === id) return res.json(room.driveProbe.result);
+  const port = server.address()?.port;
+  if (!port) return res.status(503).end();
+  const input = `http://127.0.0.1:${port}/drive/${encodeURIComponent(id)}?room=${room.code}&token=${room.driveToken}`;
+  let log = '', replied = false;
+  const reply = (result, remember) => { if (replied) return; replied = true; if (remember) room.driveProbe = { id, result }; res.json(result); };
+  const proc = spawn(process.env.FFMPEG_PATH || 'ffmpeg', ['-hide_banner', '-nostdin', '-probesize', '8M', '-analyzeduration', '8M', '-i', input], { stdio: ['ignore', 'ignore', 'pipe'], windowsHide: true });
+  const timer = setTimeout(() => { proc.kill('SIGKILL'); reply({ needsFix: false, probed: false }, false); }, 20000);
+  res.on('close', () => { clearTimeout(timer); proc.kill('SIGKILL'); });
+  proc.stderr.on('data', (c) => { log = (log + c).slice(-8000); });
+  proc.once('error', () => { clearTimeout(timer); reply({ needsFix: false, probed: false }, false); });
+  proc.once('close', () => {
+    clearTimeout(timer);
+    const ok = /Input #0/.test(log), codec = (log.match(/Audio: (\w+)/) || [])[1]?.toLowerCase() || null;
+    reply({ needsFix: !!codec && !NATIVE_AUDIO.test(codec), probed: ok, audio: codec }, ok);
+  });
 });
 
 // Optional compatible soundtrack. Progressive MP3 is deliberately used here:
