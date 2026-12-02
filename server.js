@@ -560,7 +560,7 @@ app.get('/resolve', async (req, res) => {
 });
 
 // ---- rooms ----
-const rooms = {};
+const rooms = Object.create(null);
 const inviteHits = new Map();
 app.get('/healthz', (req, res) => res.json({ ok: true }));
 // Public invite info for a scheduled movie night (title and time only).
@@ -595,6 +595,10 @@ function allowed(socket, r) {
 function deny(socket, msg = 'Only the host or remote holder can control playback.') { socket.emit('not-allowed', msg); }
 const MAX_ROOMS = 500, MAX_MEMBERS = Number(process.env.MAX_MEMBERS) || 50, MAX_QUEUE = 20, MAX_SUGGESTIONS = 10;
 const REACTIONS = ['heart', 'like', 'laugh', 'wow', 'star'];
+// Public member IDs are labels, never credentials. Resume tokens are private to each room.
+const resumeToken = (r, id) => crypto.createHmac('sha256', r.authSecret).update(id).digest('hex');
+const validResume = (r, id, token) => typeof token === 'string' && /^[a-f0-9]{64}$/.test(token) &&
+  crypto.timingSafeEqual(Buffer.from(token, 'hex'), Buffer.from(resumeToken(r, id), 'hex'));
 const newId = () => crypto.randomBytes(6).toString('hex');
 // Sliding-window rate limit per socket. Repeated violations earn a short mute (flood protection).
 const LIMITS = { chat: [6, 8000], reaction: [8, 4000], typing: [12, 6000], suggest: [4, 30000], buffering: [10, 10000], note: [5, 20000], brb: [6, 20000] };
@@ -651,6 +655,10 @@ app.post('/google-drive/play', express.json({ limit: '2kb' }), async (req, res) 
     const file = await upstream.json();
     if (file.id !== id || (!String(file.mimeType || '').startsWith('video/') && !/\.mkv$/i.test(file.name || '')) || file.capabilities?.canDownload === false)
       return res.status(422).json({ error: 'Select a downloadable video file.' });
+    // Permissions can change while the metadata request is in flight.
+    if (rooms[code] !== room || !room.members.has(socket.id) || socket.data.roomCode !== code ||
+      !allowed(socket, room) || googleSession(req) !== auth)
+      return res.status(409).json({ error: 'Room or permissions changed. Try again.' });
     setVideo(room, { provider: 'drive', id, name: String(file.name || 'Google Drive video').slice(0, 120) }, false);
     room.googleDriveAuth = auth;
     announce(room, `${socket.data.name} started a Google Drive video: ${room.video.name}`);
@@ -676,7 +684,7 @@ app.post('/google-drive/queue', express.json({ limit: '2kb' }), async (req, res)
       return res.status(422).json({ error: 'Select a downloadable video file.' });
     // Revalidate room and host after asynchronous Drive metadata lookup.
     if (rooms[code] !== room || !room.members.has(socket.id) || socket.data.roomCode !== code ||
-      socket.data.clientId !== room.hostClientId || room.queue.length >= MAX_QUEUE)
+      socket.data.clientId !== room.hostClientId || room.queue.length >= MAX_QUEUE || googleSession(req) !== auth)
       return res.status(409).json({ error: 'Room or queue changed. Try again.' });
     const video = { provider: 'drive', id, name: String(file.name || 'Google Drive video').slice(0, 120) };
     room.queue.push({ id: newId(), video, label: videoLabel(video), by: socket.data.name, byId: socket.data.clientId, driveAuth: auth });
@@ -772,17 +780,30 @@ io.on('connection', (socket) => {
   });
 
 
+  // Reject malformed object payloads before any handler dereferences them.
+  const objectEvents = new Set(['join', 'video', 'control', 'set-lock', 'remote-decision',
+    'member-action', 'queue-suggest', 'queue-decision', 'queue-remove', 'queue-play',
+    'video-ended', 'pass-remote', 'note-remove', 'set-schedule']);
+  socket.use(([event, payload], next) => {
+    if (room && (socket.data.roomCode !== room || !rooms[room]?.members.has(socket.id))) room = null;
+    if (objectEvents.has(event) && (!payload || typeof payload !== 'object' || Array.isArray(payload))) return;
+    if (event !== 'join' && event !== 'clock-ping' && !room) return;
+    next();
+  });
+
   socket.on('join', (payload = {}) => {
     if (!payload || typeof payload !== 'object' || room) return;
     const code = cleanCode(payload.code), id = payload.clientId;
     if (code.length < 5 || !validId(id) || typeof payload.create !== 'boolean') return socket.emit('join-error', 'Invalid room or browser ID.');
     if (!rooms[code] && !payload.create) return socket.emit('join-error', 'Room not found. Check the code, or create a new room.');
     if (!rooms[code] && Object.keys(rooms).length >= MAX_ROOMS) return socket.emit('join-error', 'The server is busy. Please try again later.');
-    const r = rooms[code] || (rooms[code] = { code, video: null, playing: false, time: 0, at: Date.now(), hostClientId: id,
+    const r = rooms[code] || (rooms[code] = { code, authSecret: crypto.randomBytes(32), video: null, playing: false, time: 0, at: Date.now(), hostClientId: id,
       members: new Map(), uploads: new Set(), subtitle: null, subtitleBytes: 0, uploadBytes: 0, activeUploads: new Set(), banned: new Set(), mode: 'everyone', remoteId: null, locked: false, password: '', readyCheck: null, countdownAt: null, hostTimer: null,
       name: '', maxMembers: 0, chatMuted: false, queue: [], suggestions: [], seq: 0, autoPaused: false, buffering: new Map(), bufCooldown: new Map(), leaving: new Map(), fails: [],
       brb: new Map(), brbPaused: false, vibe: 'cinema', schedule: null, remoteUntil: 0, remoteTimer: null, modeBefore: null,
       notes: [], heat: {}, recapSeq: -1, stats: { secs: 0, reacts: 0, laugh: null, any: null, ids: new Map() } });
+    if (r.stats.ids.has(id) && !validResume(r, id, payload.resumeToken))
+      return socket.emit('join-error', 'This browser session could not be verified. Use your original browser or clear site data to join as a new guest.');
     if (r.banned.has(id)) return socket.emit('join-error', 'You were removed from this room.');
     if (r.locked && id !== r.hostClientId && ![...r.members.values()].some((m) => m.id === id)) {
       const now = Date.now(); r.fails = r.fails.filter((t) => now - t < 60000);
@@ -803,7 +824,7 @@ io.on('connection', (socket) => {
     socket.join(code);
     r.members.set(socket.id, { socketId: socket.id, id, name: socket.data.name, at: Date.now() });
     if (id === r.hostClientId) clearHostTimer(r);
-    socket.emit('joined', { code });
+    socket.emit('joined', { code, resumeToken: resumeToken(r, id) });
     r.stats.ids.set(id, socket.data.name);
     socket.emit('state', snapshot(r));
     socket.emit('subtitle', r.subtitle ? { url: '/uploads/' + r.subtitle } : null);

@@ -1,0 +1,146 @@
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const vm = require('node:vm');
+const path = require('node:path');
+
+function harness() {
+  const routes = new Map();
+  const app = { use() {}, set() {}, get(p, ...f) { routes.set('GET ' + p, f.at(-1)); }, post(p, ...f) { routes.set('POST ' + p, f.at(-1)); } };
+  const express = Object.assign(() => app, { static() {}, json() {} });
+  const multer = Object.assign(() => ({ single() {} }), { memoryStorage() {} });
+  class IO {
+    constructor() { this.sockets = { sockets: new Map() }; }
+    on(e, f) { this.connect = f; }
+    to() { return { emit() {} }; }
+  }
+  const noopTimer = () => ({ unref() {} });
+  const context = vm.createContext({
+    require(n) {
+      if (n === 'dotenv') return { config() {} };
+      if (n === 'express') return express;
+      if (n === 'multer') return multer;
+      if (n === 'socket.io') return { Server: IO };
+      if (n === 'http') return { createServer: () => ({ listen() {} }) };
+      if (n === 'fs') return { mkdirSync() {}, readdirSync: () => [], promises: { unlink: async () => {} } };
+      return require(n);
+    },
+    __dirname: path.join(__dirname, '..'), Buffer, URL, URLSearchParams, AbortSignal, console,
+    process: { env: {}, on() {} }, setInterval: noopTimer, setTimeout: noopTimer, clearTimeout() {},
+    fetch: async () => ({ ok: true, json: async () => ({ id: 'abcdefghijk', mimeType: 'video/mp4', name: 'movie' }) })
+  });
+  vm.runInContext(fs.readFileSync(path.join(__dirname, '../server.js'), 'utf8') +
+    '\nthis.api = { io, rooms, destroyRoom, googleSessions };', context);
+  const api = context.api;
+  let count = 0;
+  function connect() {
+    const handlers = new Map(), output = [];
+    const socket = {
+      id: 'socket-' + ++count, data: {}, output, connected: true,
+      on(e, f) { handlers.set(e, f); }, onAny() {}, use(f) { this.middleware = f; },
+      emit(e, data) { output.push([e, data]); }, join() {}, leave() {},
+      to() { return { emit() {} }; },
+      disconnect() { this.connected = false; handlers.get('disconnect')(); api.io.sockets.sockets.delete(this.id); },
+      send(e, data) { let accepted = false; this.middleware([e, data], () => { accepted = true; }); if (accepted) return handlers.get(e)?.(data); },
+      last(e) { return output.filter(x => x[0] === e).at(-1)?.[1]; }
+    };
+    api.io.sockets.sockets.set(socket.id, socket); api.io.connect(socket); return socket;
+  }
+  return { ...api, connect, routes, context };
+}
+const hostId = 'a'.repeat(32);
+function create(h) {
+  const host = h.connect();
+  host.send('join', { code: 'MOVIE1', clientId: hostId, create: true, user: 'Host' });
+  return host;
+}
+
+test('public host ID cannot replace or control the host session', () => {
+  const h = harness(), host = create(h), attacker = h.connect();
+  attacker.send('join', { code: 'MOVIE1', clientId: hostId, create: false });
+  assert.match(attacker.last('join-error'), /verified/);
+  attacker.send('end-party');
+  assert.ok(h.rooms.MOVIE1);
+  assert.equal(host.connected, true);
+  assert.equal(h.rooms.MOVIE1.members.size, 1);
+});
+
+test('private resume token restores host after disconnect and is room-scoped', () => {
+  const h = harness(), host = create(h), token = host.last('joined').resumeToken;
+  assert.match(token, /^[a-f0-9]{64}$/);
+  host.disconnect();
+  const reconnect = h.connect();
+  reconnect.send('join', { code: 'MOVIE1', clientId: hostId, create: false, resumeToken: token });
+  assert.equal(reconnect.last('joined').resumeToken, token);
+  h.destroyRoom(h.rooms.MOVIE1);
+  const replacement = create(h);
+  assert.notEqual(replacement.last('joined').resumeToken, token);
+  const stale = h.connect();
+  stale.send('join', { code: 'MOVIE1', clientId: hostId, create: false, resumeToken: token });
+  assert.match(stale.last('join-error'), /verified/);
+});
+
+test('null, array and scalar event payloads do not crash handlers', () => {
+  const h = harness(), host = create(h);
+  for (const event of ['control', 'set-lock', 'remote-decision', 'member-action', 'queue-decision',
+    'queue-remove', 'queue-play', 'pass-remote', 'note-remove', 'set-schedule', 'video']) {
+    for (const payload of [null, [], 7, 'bad']) assert.doesNotThrow(() => host.send(event, payload));
+  }
+  assert.ok(h.rooms.MOVIE1);
+});
+
+test('events after room destruction are harmless and the socket can join again', () => {
+  const h = harness(), host = create(h);
+  host.send('end-party');
+  for (const e of ['resync', 'chat', 'ready', 'control']) assert.doesNotThrow(() => host.send(e, {}));
+  host.send('join', { code: 'MOVIE2', clientId: hostId, create: true });
+  assert.equal(host.last('joined').code, 'MOVIE2');
+});
+
+test('private Drive playback rechecks permissions after its asynchronous lookup', async () => {
+  const h = harness(), host = create(h), auth = { accessToken: 'test', expiresAt: Date.now() + 999999, expires: Date.now() + 999999 };
+  h.googleSessions.set('b'.repeat(64), auth);
+  let resolve;
+  h.context.fetch = () => new Promise(r => { resolve = r; });
+  const req = { body: { id: 'abcdefghijk' }, headers: { cookie: 'watchify_google=' + 'b'.repeat(64) },
+    get(n) { return { 'x-room-code': 'MOVIE1', 'x-socket-id': host.id }[n]; } };
+  const res = { status(n) { this.statusCode = n; return this; }, json(d) { this.body = d; return this; } };
+  const pending = h.routes.get('POST /google-drive/play')(req, res);
+  await Promise.resolve(); await Promise.resolve();
+  h.rooms.MOVIE1.mode = 'host'; h.rooms.MOVIE1.hostClientId = 'c'.repeat(32);
+  resolve({ ok: true, json: async () => ({ id: 'abcdefghijk', mimeType: 'video/mp4' }) });
+  await pending;
+  assert.equal(res.statusCode, 409);
+  assert.equal(h.rooms.MOVIE1.video, null);
+});
+
+function playerHarness() {
+  let resolve;
+  const calls = [];
+  const player = { ready: new Promise(r => { resolve = r; }), time: () => 0, playing: () => false,
+    seek: t => calls.push(['seek', t]), play: () => calls.push(['play']), pause() {}, destroy() {} };
+  const context = vm.createContext({ applying: false, cur: null, curKey: '', curSeq: 0,
+    subtitleInfo: null, bufSince: 0, bufSent: 0, lastT: null, glowBlocked: false, custom: false,
+    $: () => ({ classList: { add() {} } }), mount: () => player, setupUI() {}, updateSubtitles() {},
+    applyAudio() {}, toast: t => calls.push(['error', t]), setTimeout: () => 1, clearTimeout() {} });
+  const html = fs.readFileSync(path.join(__dirname, '../public/index.html'), 'utf8');
+  vm.runInContext(html.slice(html.indexOf('let applyRevision'), html.indexOf("socket.on('state', apply);")), context);
+  return { context, calls, resolve, player };
+}
+
+test('only the latest state is applied when a player becomes ready', async () => {
+  const h = playerHarness(), video = { provider: 'html5', url: '/movie.mp4' };
+  const first = h.context.apply({ video, seq: 1, time: 10, playing: true });
+  const second = h.context.apply({ video, seq: 1, time: 30, playing: false });
+  h.resolve(); await Promise.all([first, second]);
+  assert.deepEqual(h.calls, [['seek', 30]]);
+});
+
+test('failed player loads are caught and can be retried with Resync', async () => {
+  const h = playerHarness();
+  h.player.ready = Promise.reject(new Error('network'));
+  await h.context.apply({ video: { url: '/bad' }, seq: 1, time: 0, playing: false });
+  assert.equal(h.context.cur, null);
+  assert.equal(h.context.curKey, '');
+  assert.equal(h.calls[0][0], 'error');
+});

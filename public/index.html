@@ -427,27 +427,36 @@ let clientId, roomInfo = { mode: 'everyone', users: [], hostId: null, remoteId: 
 const newClientId = () => { const bytes = new Uint8Array(16); crypto.getRandomValues(bytes); return [...bytes].map((b) => b.toString(16).padStart(2, '0')).join(''); };
 try { clientId = localStorage.getItem('wp-client-id'); if (!clientId || !/^[a-f0-9-]{32,64}$/i.test(clientId)) { clientId = newClientId(); localStorage.setItem('wp-client-id', clientId); } }
 catch (e) { clientId = newClientId(); }
+const resumeTokens = new Map();
+function readResumeToken(roomCode) {
+  try { return localStorage.getItem('wp-resume-' + roomCode) || resumeTokens.get(roomCode) || ''; }
+  catch { return resumeTokens.get(roomCode) || ''; }
+}
 const isHost = () => roomInfo.hostId === clientId;
 const canControl = () => roomInfo.mode === 'everyone' || isHost() || (roomInfo.mode === 'ask' && roomInfo.remoteId === clientId);
 
 const rand = () => Array.from(crypto.getRandomValues(new Uint8Array(6)), (b) => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[b % 32]).join('');
 function toast(t) { const el = $('toast'); el.textContent = t; el.classList.remove('hidden'); clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.add('hidden'), 4000); }
 const scripts = {};
-const loadScript = (src) => scripts[src] || (scripts[src] = new Promise((ok, no) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => no(new Error('load ' + src)); document.head.append(s); }));
+const loadScript = (src) => scripts[src] || (scripts[src] = new Promise((ok, no) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => { delete scripts[src]; s.remove(); no(new Error('load ' + src)); }; document.head.append(s); }));
 const autoplayMsg = () => toast('Your browser blocked autoplay. Press play once.');
 const addMedia = (el) => stage.insertBefore(el, $('ui'));
 
 // ---- join ----
 try { $('name').value = localStorage.getItem('wp-name') || ''; } catch (e) {}
-if (location.hash.length > 1) $('code').value = decodeURIComponent(location.hash.slice(1));
+if (location.hash.length > 1) {
+  try { $('code').value = decodeURIComponent(location.hash.slice(1)); }
+  catch { $('code').value = ''; toast('This invite link is invalid. Enter the room code instead.'); }
+}
 function enter(c, create = false) {
   const name = $('name').value.trim() || 'Guest';
   c = c.trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
-  if (!c) return toast('Enter a room code or create a new room.');
+  if (c.length < 5 || c.length > 12) return toast('Enter a room code between 5 and 12 characters.');
+  if (!socket.connected) return toast('Connecting to the server. Please try again in a moment.');
   try { localStorage.setItem('wp-name', name); } catch (e) {}
   code = c.slice(0, 12);
   $('joinerror').classList.add('hidden');
-  socket.emit('join', { code, user: name, clientId, password: $('password').value, create });
+  socket.emit('join', { code, user: name, clientId, password: $('password').value, create, resumeToken: readResumeToken(code) });
 }
 $('join').onclick = () => enter($('code').value);
 $('create').onclick = () => enter(rand(), true);
@@ -704,29 +713,47 @@ function updateSubtitles() {
 }
 socket.on('subtitle', (info) => { subtitleInfo = info; updateSubtitles(); });
 
+let applyRevision = 0, applyTimer;
 async function apply(s) {
+  const revision = ++applyRevision;
+  clearTimeout(applyTimer);
   applying = true; if (Number.isFinite(s.seq)) curSeq = s.seq;
   try {
     if (s.video) {
       const key = JSON.stringify(s.video);
       if (key !== curKey) {
-        curKey = key; subtitleInfo = null; bufSince = bufSent = 0; lastT = null; glowBlocked = false; cur && cur.destroy(); $('empty').classList.add('hidden');
-        cur = mount(s.video); setupUI(s.video); await cur.ready;
-        updateSubtitles();
-        if (custom) applyAudio();
+        curKey = key; subtitleInfo = null; bufSince = bufSent = 0; lastT = null; glowBlocked = false;
+        cur && cur.destroy(); cur = null; $('empty').classList.add('hidden');
+        cur = mount(s.video); setupUI(s.video);
       }
     }
-    if (cur) {
-      if (Math.abs(cur.time() - s.time) > 0.8) cur.seek(s.time);
-      if (s.playing && !cur.playing()) cur.play();
-      if (!s.playing && cur.playing()) cur.pause();
+    const player = cur;
+    if (player) {
+      await player.ready;
+      if (revision !== applyRevision || player !== cur) return;
+      updateSubtitles();
+      if (custom) applyAudio();
+      if (Math.abs(player.time() - s.time) > 0.8) player.seek(s.time);
+      if (s.playing && !player.playing()) await player.play();
+      if (!s.playing && player.playing()) player.pause();
     }
-  } finally { setTimeout(() => (applying = false), 800); }
+  } catch (error) {
+    if (revision === applyRevision) {
+      cur && cur.destroy(); cur = null; curKey = '';
+      toast('Could not load this video. Check the link and press Resync to retry.');
+    }
+  } finally {
+    if (revision === applyRevision) applyTimer = setTimeout(() => (applying = false), 800);
+  }
 }
 socket.on('state', apply);
 $('resync').onclick = () => socket.emit('resync');
-socket.on('connect', () => { if (code) { joined = false; socket.emit('join', { code, user: $('name').value.trim() || 'Guest', clientId, password: $('password').value, create: false }); } syncClock(); });
-socket.on('joined', () => { joined = true; location.hash = code; $('roomcode').textContent = code; $('home').classList.add('hidden'); $('room').classList.remove('hidden'); });
+socket.on('connect', () => { if (code) { joined = false; socket.emit('join', { code, user: $('name').value.trim() || 'Guest', clientId, password: $('password').value, create: false, resumeToken: readResumeToken(code) }); } syncClock(); });
+socket.on('joined', (session) => {
+  if (session?.code !== code || !session.resumeToken) return;
+  resumeTokens.set(code, session.resumeToken);
+  try { localStorage.setItem('wp-resume-' + code, session.resumeToken); } catch {}
+  joined = true; location.hash = code; $('roomcode').textContent = code; $('home').classList.add('hidden'); $('room').classList.remove('hidden'); });
 socket.on('join-error', (msg) => { const wasInRoom = !$('room').classList.contains('hidden'); joined = false; code = ''; if (wasInRoom && msg.startsWith('Room not found.')) { alert('This party has ended.'); location.hash = ''; location.reload(); return; } $('room').classList.add('hidden'); $('home').classList.remove('hidden'); $('joinerror').textContent = msg; $('joinerror').classList.remove('hidden'); toast(msg); });
 socket.on('not-allowed', toast);
 socket.on('remote-result', toast);
