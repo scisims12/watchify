@@ -1,0 +1,146 @@
+/* Browser-managed mini player and chat alerts. No playback is forced on tab switches. */
+(function (root) {
+  'use strict';
+  function create(options) {
+    const { getPlayer, getRoom, toast, openChat, overlay, autoToggle, notifyButton } = options;
+    let autoPip = read('wp-auto-pip', '1') !== '0';
+    let notifications = read('wp-chat-alerts', '0') === '1';
+    let video = null, cleanupVideo = () => {}, registrationPromise, desktopNotice;
+    let alertEpoch = 0, disposed = false;
+    const cards = new Map();
+    function read(key, fallback) { try { return localStorage.getItem(key) ?? fallback; } catch { return fallback; } }
+    function save(key, value) { try { localStorage.setItem(key, value); } catch {} }
+    function canPip(el) {
+      return !!el && (!!(document.pictureInPictureEnabled && el.requestPictureInPicture) ||
+        !!(el.webkitSupportsPresentationMode && el.webkitSupportsPresentationMode('picture-in-picture')));
+    }
+    function isPip(el) { return !!el && (document.pictureInPictureElement === el || el.webkitPresentationMode === 'picture-in-picture'); }
+    async function miniPlayer(automatic = false) {
+      const el = getPlayer()?.el;
+      if (automatic && (!autoPip || !getRoom() || !el || el.paused)) return;
+      if (!canPip(el)) { if (!automatic) toast('Mini-player is available for uploaded, Drive and direct videos in supported browsers.'); return; }
+      try {
+        if (isPip(el)) {
+          if (automatic) return;
+          if (document.pictureInPictureElement) await document.exitPictureInPicture();
+          else el.webkitSetPresentationMode('inline');
+        } else if (document.pictureInPictureEnabled && el.requestPictureInPicture) {
+          await el.requestPictureInPicture();
+        } else el.webkitSetPresentationMode('picture-in-picture');
+      } catch {
+        if (!automatic) toast('Mini-player could not open. Start the video, then try again or check browser permissions.');
+      }
+    }
+    function mediaState() {
+      if (!navigator.mediaSession) return;
+      try { navigator.mediaSession.playbackState = !video ? 'none' : video.paused ? 'paused' : 'playing'; } catch {}
+    }
+    function setPlayer(player, title = 'Watchify') {
+      cleanupVideo(); video = player?.el || null;
+      if (video) {
+        const el = video;
+        const events = ['play', 'pause', 'ended'];
+        events.forEach(e => el.addEventListener(e, mediaState));
+        cleanupVideo = () => events.forEach(e => el.removeEventListener(e, mediaState));
+        // Safari may use this hint when the user leaves a playing video.
+        if ('autoPictureInPicture' in el) el.autoPictureInPicture = autoPip;
+      } else cleanupVideo = () => {};
+      try {
+        if (navigator.mediaSession && typeof MediaMetadata !== 'undefined')
+          navigator.mediaSession.metadata = video ? new MediaMetadata({ title: title || 'Watchify', artist: 'Watchify watch party' }) : null;
+      } catch {}
+      mediaState();
+      return canPip(video);
+    }
+    // The browser invokes this when its automatic PiP eligibility/permission rules permit.
+    try { navigator.mediaSession?.setActionHandler('enterpictureinpicture', () => miniPlayer(true)); } catch {}
+    autoToggle.checked = autoPip;
+    autoToggle.onchange = () => {
+      autoPip = autoToggle.checked; save('wp-auto-pip', autoPip ? '1' : '0');
+      if (video && 'autoPictureInPicture' in video) video.autoPictureInPicture = autoPip;
+    };
+    function notificationSupport() { return root.isSecureContext && 'Notification' in root; }
+    function paintNotifications() {
+      notifyButton.textContent = notifications && notificationSupport() && Notification.permission === 'granted' ? 'Chat alerts: On' : 'Enable chat alerts';
+      notifyButton.setAttribute('aria-pressed', String(notifications && notificationSupport() && Notification.permission === 'granted'));
+    }
+    async function worker() {
+      if (!('serviceWorker' in navigator)) return null;
+      if (!registrationPromise) registrationPromise = navigator.serviceWorker.register('/notifications-sw.js').then(async reg => {
+        if (reg.active) return reg;
+        const installing = reg.installing || reg.waiting;
+        if (!installing) throw Error('No active worker');
+        await new Promise((resolve, reject) => {
+          const timer = setTimeout(() => { installing.removeEventListener('statechange', check); reject(Error('Worker timeout')); }, 8000);
+          function check() {
+            if (installing.state === 'activated' || installing.state === 'redundant') {
+              clearTimeout(timer); installing.removeEventListener('statechange', check);
+              installing.state === 'activated' ? resolve() : reject(Error('Worker unavailable'));
+            }
+          }
+          installing.addEventListener('statechange', check); check();
+        });
+        return reg;
+      }).catch(() => { registrationPromise = null; return null; });
+      return registrationPromise;
+    }
+    notifyButton.onclick = async () => {
+      if (!notificationSupport()) { toast('System chat alerts need HTTPS and a browser with notification support. Fullscreen chat previews stay on.'); return; }
+      if (notifications && Notification.permission === 'granted') {
+        notifications = false; save('wp-chat-alerts', '0'); closeNotifications(); paintNotifications(); return;
+      }
+      try {
+        const permission = await Notification.requestPermission();
+        notifications = permission === 'granted'; save('wp-chat-alerts', notifications ? '1' : '0');
+        paintNotifications();
+        if (notifications) { await worker(); toast('Chat alerts enabled while this party is open. Your device may show message previews.'); }
+        else toast('Notifications are blocked or dismissed. You can allow them in browser site settings.');
+      } catch { toast('This browser cannot enable system alerts here. Fullscreen chat previews stay on.'); }
+    };
+    function removeCard(card) { clearTimeout(cards.get(card)); cards.delete(card); card.remove(); }
+    function preview(message) {
+      const card = document.createElement('button');
+      card.type = 'button'; card.className = 'watchify-chat-preview';
+      const name = document.createElement('strong'), text = document.createElement('span');
+      name.textContent = String(message.name || 'Friend').slice(0, 20);
+      text.textContent = String(message.msg || '').slice(0, 500);
+      card.append(name, text); card.onclick = () => { removeCard(card); openChat(); };
+      overlay.append(card); cards.set(card, setTimeout(() => removeCard(card), 8000));
+      while (cards.size > 3) removeCard(cards.keys().next().value);
+    }
+    const away = () => document.hidden || !document.hasFocus() || isPip(getPlayer()?.el);
+    async function alertMessage(message) {
+      if (!getRoom() || message.system || message.mine || !message.msg) return;
+      preview(message);
+      if (!away() || !notifications || !notificationSupport() || Notification.permission !== 'granted') return;
+      const room = getRoom(), epoch = alertEpoch;
+      const title = String(message.name || 'Friend').slice(0, 20) + ' · Watchify';
+      const data = { url: location.origin + location.pathname + '#' + room };
+      const opts = { body: String(message.msg).slice(0, 500), tag: 'watchify-chat-' + room, data };
+      try {
+        const reg = await worker();
+        if (disposed || epoch !== alertEpoch || room !== getRoom() || !notifications || !away()) return;
+        if (reg) await reg.showNotification(title, opts);
+        else {
+          desktopNotice?.close(); desktopNotice = new Notification(title, opts);
+          desktopNotice.onclick = () => { root.focus(); desktopNotice?.close(); openChat(); };
+        }
+      } catch { /* Notification denial must never interrupt playback or chat. */ }
+    }
+    async function closeNotifications() {
+      alertEpoch++; desktopNotice?.close(); desktopNotice = null;
+      try { const reg = registrationPromise && await registrationPromise; if (reg) (await reg.getNotifications()).forEach(n => n.close()); } catch {}
+    }
+    function focusChanged() { if (!document.hidden && document.hasFocus()) closeNotifications(); }
+    root.addEventListener('focus', focusChanged);
+    document.addEventListener('visibilitychange', focusChanged);
+    navigator.serviceWorker?.addEventListener('message', e => { if (e.data?.type === 'watchify-open-chat' && e.data.room === getRoom()) openChat(); });
+    function reset() {
+      closeNotifications(); for (const card of cards.keys()) removeCard(card);
+      setPlayer(null);
+    }
+    paintNotifications();
+    return { setPlayer, miniPlayer, alertMessage, reset, canPip, dispose() { disposed = true; reset(); } };
+  }
+  root.WatchifyCompanion = { create };
+})(typeof window === 'undefined' ? globalThis : window);

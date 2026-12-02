@@ -262,6 +262,18 @@ aside{border-radius:26px;display:flex;flex-direction:column;min-height:0;overflo
  .more-tools #bcc::after{content:' CC';font-size:.75rem;margin-left:4px}
  .qrbox{width:200px;height:200px}
 }
+
+/* Chat previews stay inside the fullscreen element, above the player controls. */
+#movie-chat-alerts{position:absolute;z-index:30;top:64px;right:14px;width:min(340px,calc(100% - 28px));display:grid;gap:8px;pointer-events:none}
+.watchify-chat-preview{pointer-events:auto;text-align:left;display:grid;gap:4px;padding:12px 14px;border-radius:14px;border:1px solid #ffffff30;background:rgba(15,18,28,.94);color:#fff;box-shadow:0 4px 24px #0005;max-height:140px;overflow:auto;overflow-wrap:anywhere;font:inherit}
+.watchify-chat-preview strong{color:#9cc8ff;font-size:13px}
+.watchify-chat-preview span{font-size:14px;line-height:1.4;white-space:pre-wrap}
+.watchify-chat-preview:focus-visible{outline:2px solid #8ebcff;outline-offset:2px}
+.watch-options{display:flex;flex-wrap:wrap;align-items:center;gap:12px;padding:10px 4px}
+.watch-options label{display:flex;align-items:center;gap:7px;font-size:13px}
+.watch-options input{width:auto;accent-color:#74a9ff}
+.watch-options .hint{flex-basis:100%;margin:0;font-size:12px}
+@media(max-width:600px){#movie-chat-alerts{top:52px;right:10px;width:min(280px,calc(100% - 20px))}.watchify-chat-preview{padding:9px 11px;max-height:110px}}
 </style>
 </head>
 <body>
@@ -306,6 +318,7 @@ aside{border-radius:26px;display:flex;flex-direction:column;min-height:0;overflo
     <div class="stage" id="stage">
       <div class="empty" id="empty"><div><strong>Nothing playing yet</strong>Paste a YouTube, Vimeo or video link below, or upload a file.</div></div>
       <div id="reactions" aria-hidden="true"></div>
+      <div id="movie-chat-alerts" role="region" aria-label="Incoming chat previews"></div>
       <div id="waitpill" class="hidden" role="status"></div>
       <div id="chips" role="status"></div>
       <div id="notepop" class="hidden"></div>
@@ -349,6 +362,12 @@ aside{border-radius:26px;display:flex;flex-direction:column;min-height:0;overflo
       <button class="ghost" id="drivepick">Drive</button>
       <button class="ghost" id="queuebtn">Queue</button>
       <input id="file" type="file" accept="video/*" class="hidden">
+    </div>
+    <div class="watch-options">
+      <label><input id="auto-mini-player" type="checkbox" checked> Auto mini-player</label>
+      <button class="ghost" id="open-mini-player" type="button">Mini-player</button>
+      <button class="ghost" id="enable-chat-alerts" type="button" aria-pressed="false">Enable chat alerts</button>
+      <p class="hint">Auto mini-player works where your browser allows it. Otherwise, open Mini-player before switching apps. Chat alerts require notification permission and an open party.</p>
     </div>
   </main>
   <aside class="glass">
@@ -418,6 +437,7 @@ aside{border-radius:26px;display:flex;flex-direction:column;min-height:0;overflo
 <div id="requestmodal" class="overlay hidden" role="dialog" aria-modal="true" aria-label="Remote request"><div class="panel glass"><h2>Remote request</h2><p id="requestname" class="hint"></p><div class="panel-row"><button id="approveremote">Approve</button><button class="ghost" id="denyremote">Deny</button></div></div></div>
 
 <script src="/socket.io/socket.io.js"></script>
+<script src="/companion.js"></script>
 <script>
 const $ = (id) => document.getElementById(id);
 const socket = io();
@@ -910,7 +930,7 @@ function setupUI(v) {
   $('baudio').classList.toggle('hidden', !cur.audioFix);
   $('baudio').classList.remove('active'); $('baudio').textContent = 'Audio fix';
   $('vtitle').textContent = v.name || ''; speedI = 2; $('bspeed').textContent = '1×';
-  $('bpip').classList.toggle('hidden', !(cur.pip && document.pictureInPictureEnabled));
+  $('bpip').classList.toggle('hidden', !companion.setPlayer(cur, v.name));
   $('bfs').classList.toggle('hidden', !canStageFs && !cur.nativeFs);
   lastPl = null; wake();
 }
@@ -954,20 +974,9 @@ const goFs = () => {
     const exit = document.exitFullscreen || document.webkitExitFullscreen;
     if (exit) return Promise.resolve(exit.call(document)).catch(() => setFauxFs(false));
   }
-  // iPhone Safari permits native fullscreen on HTML5 video, not on the stage.
-  // Cross-origin YouTube/Vimeo embeds need an in-page screen-filling fallback.
-  if (isIPhone) {
-    if (cur?.nativeFs) {
-      try {
-        const result = cur.nativeFs();
-        if (result === false) { setFauxFs(true); return; }
-        if (result && typeof result.catch === 'function') result.catch(() => setFauxFs(true));
-        return;
-      } catch (e) { /* Native fullscreen unavailable: use the page layout. */ }
-    }
-    setFauxFs(true);
-    return;
-  }
+  // Native iPhone video fullscreen cannot contain HTML chat overlays.
+  // Keep inline video in our screen-filling stage so messages remain visible.
+  if (isIPhone) { setFauxFs(true); return; }
   const request = stage.requestFullscreen || stage.webkitRequestFullscreen;
   if (request) {
     try {
@@ -998,7 +1007,7 @@ $('bmute').onclick = () => { muted = !muted; if (!muted && vol === 0) vol = 0.6;
 $('vol').oninput = (e) => { vol = Number(e.target.value); muted = vol === 0; applyAudio(); };
 $('bspeed').onclick = () => { speedI = (speedI + 1) % speeds.length; cur.rate(speeds[speedI]); $('bspeed').textContent = speeds[speedI] + '×'; };
 $('audiotrack').onchange = (e) => { if (cur?.selectAudioTrack) { cur.selectAudioTrack(Number(e.target.value)); toast('Switching audio language…'); } };
-$('bpip').onclick = () => cur.pip && cur.pip();
+$('bpip').onclick = () => companion.miniPlayer();
 $('bcc').onclick = () => { updateSubtitles(); $('subtitlemodal').classList.remove('hidden'); };
 $('closesubtitle').onclick = () => $('subtitlemodal').classList.add('hidden');
 $('subtitlemodal').onclick = (e) => { if (e.target === $('subtitlemodal')) $('subtitlemodal').classList.add('hidden'); };
@@ -1172,7 +1181,7 @@ function addMsg(m) {
   else { const b = document.createElement('b'); b.textContent = m.name + '  '; d.append(b, document.createTextNode(m.msg)); }
   $('msgs').append(d); $('msgs').scrollTop = 1e9;
   if (m.tid) setTyping(m.tid, null);
-  if (!m.system && !m.mine) noteUnread();
+  if (!m.system && !m.mine) { noteUnread(); companion.alertMessage(m); }
 }
 socket.on('chat', addMsg);
 socket.on('chat-cleared', () => { $('msgs').textContent = ''; typers.forEach((x) => clearTimeout(x.t)); typers.clear(); renderTyping(); addMsg({ system: true, msg: 'The host cleared the chat' }); });
@@ -1206,8 +1215,8 @@ function paintUnread() {
   $('unread').textContent = unread === 1 ? '1 new message' : `${unread} new messages`;
   $('unread').classList.toggle('hidden', !unread || asideVisible);
 }
-const noteUnread = () => { if (asideVisible && !document.hidden) return; unread++; paintUnread(); };
-const clearUnread = () => { if (document.hidden || !asideVisible) return; unread = 0; paintUnread(); };
+const noteUnread = () => { if (asideVisible && !document.hidden && !fauxFs && !fsEl()) return; unread++; paintUnread(); };
+const clearUnread = () => { if (document.hidden || !asideVisible || fauxFs || fsEl()) return; unread = 0; paintUnread(); };
 if ('IntersectionObserver' in window) new IntersectionObserver((es) => { asideVisible = es[es.length - 1].isIntersecting; if (asideVisible) clearUnread(); else paintUnread(); }, { threshold: 0.4 }).observe(document.querySelector('aside'));
 $('unread').onclick = () => document.querySelector('aside').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth', block: 'end' });
 
@@ -1484,6 +1493,27 @@ $('menubtn').onclick = () => $('menumodal').classList.remove('hidden');
 $('closemenu').onclick = () => $('menumodal').classList.add('hidden');
 $('menumodal').onclick = (e) => { if (e.target === $('menumodal') || e.target.closest('#menuitems button')) setTimeout(() => $('menumodal').classList.add('hidden'), 0); };
 document.addEventListener('visibilitychange', () => { if (document.hidden) return; clearUnread(); if (joined && socket.connected) socket.emit('resync'); });
+
+async function openIncomingChat() {
+  if (fauxFs) setFauxFs(false);
+  if (fsEl()) {
+    try { await (document.exitFullscreen || document.webkitExitFullscreen).call(document); } catch {}
+  }
+  document.querySelector('aside').scrollIntoView({ behavior: 'smooth', block: 'end' });
+  $('chatin').focus({ preventScroll: true });
+  clearUnread();
+}
+const companion = WatchifyCompanion.create({
+  getPlayer: () => cur,
+  getRoom: () => joined ? code : '',
+  toast, openChat: openIncomingChat,
+  overlay: $('movie-chat-alerts'), autoToggle: $('auto-mini-player'),
+  notifyButton: $('enable-chat-alerts')
+});
+$('open-mini-player').onclick = () => companion.miniPlayer();
+socket.on('kicked', () => companion.reset());
+socket.on('room-ended', () => companion.reset());
+socket.on('join-error', () => companion.reset());
 </script>
 </body>
 </html>

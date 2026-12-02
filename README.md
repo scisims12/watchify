@@ -154,3 +154,13 @@ Room state is in memory; uploads are temporary. **End party** removes that room'
 [Watchify](https://watchify.mixify.co.in/) · [Mixify](https://mixify.co.in/) · [Portfolio](https://portfolio.mixify.co.in/)
 
 </div>
+
+## Mini-player and chat alerts
+
+- **Auto mini-player** is on by default. Supported browsers can open video Picture-in-Picture when you switch tabs, subject to their site permissions and playback requirements. The app never forces playback or opens a new window from a visibility-change event.
+- Use **Mini-player** before switching apps when automatic PiP is unavailable. Uploaded, Google Drive and direct/HLS HTML5 videos support this where the browser exposes standard PiP or Safari presentation mode. YouTube and Vimeo embeds use their own browser/provider controls.
+- Incoming messages appear over the movie for eight seconds, with at most three previews. Tap a preview to open chat. On iPhone, Watchify's fullscreen button uses the screen-filling page layout so chat remains visible; native video fullscreen and native PiP cannot display HTML chat overlays.
+- Press **Enable chat alerts** once to grant notification permission. While the party remains open, messages received in another tab/window or native PiP can appear as system notifications. Clicking one focuses the matching room and opens chat. Turning alerts off leaves fullscreen previews enabled.
+- HTTPS and browser notification support are required for system alerts. Device focus modes, denied permissions and mobile background suspension can prevent alerts. This is not push messaging after the page closes. Mobile operating systems may also suspend playback, sockets or the separate converted Drive soundtrack; uninterrupted background playback cannot be guaranteed on every device.
+
+Validation before release: test a direct MP4 and Drive video on desktop Chrome/Edge and mobile Safari/Chrome; try tab/app switching, manual PiP, fullscreen chat, notification allow/deny, notification clicks and host pause/seek while a viewer uses PiP.
