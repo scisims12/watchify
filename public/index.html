@@ -441,6 +441,11 @@ aside{border-radius:26px;display:flex;flex-direction:column;min-height:0;overflo
 <script>
 const $ = (id) => document.getElementById(id);
 const socket = io();
+// Optional mini-player/notification enhancements must never block core playback.
+let companion = {
+  setPlayer: () => false, reset() {}, alertMessage() {},
+  miniPlayer: () => toast('Mini-player is unavailable. Reload the page and try again.')
+};
 const stage = $('stage');
 let code = '', applying = false, cur = null, curKey = '', joined = false, curSeq = 0, bufSince = 0, bufSent = 0;
 let clientId, roomInfo = { mode: 'everyone', users: [], hostId: null, remoteId: null }, clockOffset = 0, countTimer;
@@ -930,8 +935,11 @@ function setupUI(v) {
   $('baudio').classList.toggle('hidden', !cur.audioFix);
   $('baudio').classList.remove('active'); $('baudio').textContent = 'Audio fix';
   $('vtitle').textContent = v.name || ''; speedI = 2; $('bspeed').textContent = '1×';
-  $('bpip').classList.toggle('hidden', !companion.setPlayer(cur, v.name));
-  $('bfs').classList.toggle('hidden', !canStageFs && !cur.nativeFs);
+  let pipAvailable = false;
+  try { pipAvailable = companion.setPlayer(cur, v.name); } catch (error) { console.warn('Mini-player setup unavailable', error); }
+  $('bpip').classList.toggle('hidden', !pipAvailable);
+  // goFs always supports the screen-filling page fallback.
+  $('bfs').classList.remove('hidden');
   lastPl = null; wake();
 }
 $('baudio').onclick = () => { if (cur?.audioFix) cur.audioFix(!$('baudio').classList.contains('active')); };
@@ -1503,13 +1511,15 @@ async function openIncomingChat() {
   $('chatin').focus({ preventScroll: true });
   clearUnread();
 }
-const companion = WatchifyCompanion.create({
+try {
+  if (window.WatchifyCompanion) companion = window.WatchifyCompanion.create({
   getPlayer: () => cur,
   getRoom: () => joined ? code : '',
   toast, openChat: openIncomingChat,
   overlay: $('movie-chat-alerts'), autoToggle: $('auto-mini-player'),
   notifyButton: $('enable-chat-alerts')
-});
+  });
+} catch (error) { console.warn('Optional viewing enhancements unavailable', error); }
 $('open-mini-player').onclick = () => companion.miniPlayer();
 socket.on('kicked', () => companion.reset());
 socket.on('room-ended', () => companion.reset());
