@@ -1,0 +1,21 @@
+
+/* Advanced features live below the player. Existing Watchify room layout is preserved. */
+.feature-panel{padding:16px;border-radius:20px;flex:none;max-height:52dvh;overflow:auto}
+.feature-panel-head{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:12px}
+.feature-panel h2{font-size:1.08rem;margin:0}.feature-panel h3{font-size:.92rem;margin:0 0 8px}.feature-panel h4{font-size:.82rem;color:#c9b4e8}
+.feature-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.feature-grid>section{padding:14px;background:#ffffff08;border:1px solid #ffffff15;border-radius:16px;min-width:0}
+.feature-actions{display:flex;flex-wrap:wrap;gap:7px;margin:10px 0}.feature-actions button,.feature-line button{padding:.4rem .8rem;font-size:.8rem}
+.feature-line{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 0;border-bottom:1px solid #ffffff10;font-size:.79rem}
+.feature-line>span{overflow-wrap:anywhere;min-width:0}
+.feature-check{display:flex;gap:8px;font-size:.78rem;align-items:center;color:#c5b6d5}
+#player-diagnostics{line-height:1.7}#feature-quality{margin:8px 0;width:100%}
+#call-peers{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+.call-tile{position:relative;background:#0f1020;border:1px solid #8c68c144;border-radius:12px;overflow:hidden;min-width:125px;min-height:80px;max-width:180px}
+.call-tile video{width:100%;max-height:140px;display:block;background:#0f1020}
+.call-tile>span{position:absolute;left:6px;top:5px;background:#0009;border-radius:6px;padding:2px 5px;color:white;font-size:.67rem}
+.chat-actions{display:flex;gap:4px;flex-wrap:wrap}.chat-actions button{font-size:.66rem;padding:2px 6px;line-height:1.4;border-radius:7px}
+.chat-reaction-counts{color:#d4b5ff;font-size:.69rem}
+.chat-edited,.chat-receipt{font-size:.63rem;color:#b2a5c6}
+.chat-deleted{opacity:.65}
+@media(max-width:860px){.feature-grid{grid-template-columns:1fr}.feature-panel{max-height:none}}
