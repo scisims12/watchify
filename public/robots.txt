@@ -1,0 +1,6 @@
+User-agent: *
+Allow: /
+Disallow: /uploads/
+Disallow: /drive/
+Disallow: /google-drive/
+Sitemap: https://watchify.mixify.co.in/sitemap.xml

@@ -3,7 +3,15 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Watchify — Watch Together</title>
+<title>Watchify – Watch Movies Together Online | Watch Party</title>
+<meta name="description" content="Watch videos together with friends on Watchify. Create private watch parties, sync YouTube and Google Drive videos, and chat live.">
+<link rel="canonical" href="https://watchify.mixify.co.in/">
+<meta property="og:title" content="Watchify – Movies are better together">
+<meta property="og:description" content="Create a private watch party, invite friends and watch in sync.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://watchify.mixify.co.in/">
+<meta name="twitter:card" content="summary">
+<link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" type="image/svg+xml" href="/logo.svg">
 <link rel="apple-touch-icon" href="/logo.svg">
 <meta name="theme-color" content="#10162c">
@@ -275,6 +283,7 @@ aside{border-radius:26px;display:flex;flex-direction:column;min-height:0;overflo
 .watch-options .hint{flex-basis:100%;margin:0;font-size:12px}
 @media(max-width:600px){#movie-chat-alerts{top:52px;right:10px;width:min(280px,calc(100% - 20px))}.watchify-chat-preview{padding:9px 11px;max-height:110px}}
 </style>
+<link rel="stylesheet" href="/v2.css">
 </head>
 <body>
 
@@ -282,19 +291,19 @@ aside{border-radius:26px;display:flex;flex-direction:column;min-height:0;overflo
   <div class="card glass">
     <div id="invite" class="invite hidden"><small>You are invited</small><h2 id="invtitle"></h2><div class="hint" id="invwhen"></div><div class="big" id="invcount"></div><div class="hint" id="invinfo"></div><button class="ghost" id="invcal" style="margin-top:.5rem">Add to calendar</button></div>
     <img class="brand-logo" src="/logo.svg" width="76" height="76" alt="Watchify logo">
-    <h1>Watchify.</h1>
+    <span class="v2-eyebrow">YOUR VIRTUAL CINEMA</span><h1>Movie nights.<br><span class="v2-gradient">Without distance.</span></h1>
     <p>Movies are better together. Create a room, invite your friends, and enjoy every moment in sync.</p>
     <label for="name">Your name</label>
     <input id="name" type="text" maxlength="20" placeholder="e.g. Rahul" autocomplete="nickname">
     <label for="code">Room code</label>
     <input id="code" type="text" maxlength="12" placeholder="Enter a friend's code" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" enterkeyhint="go">
-    <label for="password">Room password (if locked)</label><input id="password" type="text" maxlength="64" placeholder="Optional password" autocomplete="off">
+    <label for="password">Room password (if locked)</label><input id="password" type="password" maxlength="64" placeholder="Optional password" autocomplete="off">
     <p id="joinerror" role="alert" class="hint hidden"></p>
     <div class="actions">
-      <button id="join">Join room</button>
-      <button id="create" class="ghost">Create new room</button>
+      <button id="create">Create new room</button>
+      <button id="join" class="ghost">Join room</button>
     </div>
-    <div class="developer-credit">Developed by <a href="https://portfolio.mixify.co.in/" target="_blank" rel="noopener noreferrer" aria-label="Visit Priyanshu Sharma's portfolio">Priyanshu Sharma</a></div>
+    <div class="v2-features"><span>● Real-time sync</span><span>◈ Private rooms</span><span>♡ Live chat</span></div><div class="v2-footer"><a href="/about.html">About &amp; help</a><button type="button" class="ghost hidden" id="install-app">Install app</button></div><div class="developer-credit">Developed by <a href="https://portfolio.mixify.co.in/" target="_blank" rel="noopener noreferrer" aria-label="Visit Priyanshu Sharma's portfolio">Priyanshu Sharma</a></div>
   </div>
 </section>
 
@@ -302,7 +311,7 @@ aside{border-radius:26px;display:flex;flex-direction:column;min-height:0;overflo
   <header class="glass">
     <img class="room-logo" src="/logo.svg" width="29" height="29" alt="" aria-hidden="true">
     <b id="roomtitle">Watchify</b>
-    <span class="code" id="roomcode"></span>
+    <span class="code" id="roomcode"></span><span id="sync-status" role="status">Connecting</span>
     <button class="ghost" id="invitebtn">Invite</button>
     <span class="sp"></span>
     <button class="ghost" id="brbbtn">BRB</button>
@@ -372,11 +381,11 @@ aside{border-radius:26px;display:flex;flex-direction:column;min-height:0;overflo
   </main>
   <aside class="glass">
     <div id="users"></div>
-    <div id="msgs" aria-live="polite"></div>
+    <div class="v2-chat-heading">Live chat <button type="button" class="ghost" id="chat-privacy" aria-pressed="false">Hide alert text</button></div><div id="msgs" role="log" aria-live="polite"></div>
     <div id="typing"></div>
     <div id="reactbar" role="group" aria-label="Quick reactions"></div>
-    <form id="chatform">
-      <input id="chatin" type="text" maxlength="500" placeholder="Message" autocomplete="off">
+    <div id="reply-strip" class="hidden"><span id="reply-label"></span><button type="button" class="ghost" id="cancel-reply">×</button></div><form id="chatform">
+      <input id="chatin" type="text" maxlength="500" placeholder="Message" aria-label="Chat message" autocomplete="off">
       <button>Send</button>
     </form>
   </aside>
@@ -509,7 +518,7 @@ $('closeinvite').onclick = () => $('invitemodal').classList.add('hidden');
 $('invitemodal').onclick = (e) => { if (e.target === $('invitemodal')) $('invitemodal').classList.add('hidden'); };
 
 // ---- players: each returns { time, playing, seek, play, pause, destroy, ready } ----
-const onLocal = (playing, time) => { if (!applying && canControl() && socket.connected) socket.emit('control', { playing, time }); };
+const onLocal = (playing, time) => { if (!applying && canControl() && socket.connected) socket.emit('control', { playing, time, seq: curSeq }); };
 // A video finished: the server moves to the next queued video (duplicate reports are ignored by sequence number).
 const onEnded = () => { if (joined && canControl() && socket.connected) socket.emit('video-ended', { seq: curSeq }); };
 
@@ -671,13 +680,16 @@ function mountYouTube(id) {
   const fit = () => { const w = stage.clientWidth, h = stage.clientHeight; let ww = w, hh = w * 9 / 16; if (hh > h) { hh = h; ww = h * 16 / 9; } holder.style.width = ww + 'px'; holder.style.height = hh + 'px'; };
   const ro = new ResizeObserver(fit); ro.observe(stage); fit();
   let p, ok = false, last = { t: 0, at: Date.now(), pl: false };
-  const ready = new Promise((res) => {
-    const make = () => { p = new YT.Player(inner, { videoId: id, width: '100%', height: '100%', playerVars: { playsinline: 1, rel: 0, controls: 0, disablekb: 1, modestbranding: 1, iv_load_policy: 3, fs: 0 },
-      events: { onReady: () => { ok = true; res(); },
+  let disposed = false, timer;
+  const ready = new Promise((res, reject) => {
+    const fail = (message) => { clearTimeout(timer); reject(new Error(message)); };
+    timer = setTimeout(() => fail('YouTube player timed out'), 18000);
+    const make = () => { if (disposed) return; p = new YT.Player(inner, { videoId: id, width: '100%', height: '100%', playerVars: { playsinline: 1, rel: 0, controls: 0, disablekb: 1, modestbranding: 1, iv_load_policy: 3, fs: 0 },
+      events: { onReady: () => { clearTimeout(timer); ok = true; res(); },
         onStateChange: (e) => { if (e.data === 1 || e.data === 2) onLocal(e.data === 1, p.getCurrentTime()); else if (e.data === 0) onEnded(); },
-        onError: () => { toast('YouTube blocks embedding for this video. Try another one.'); res(); } } }); };
+        onError: (e) => { const message = 'YouTube could not load this video (code ' + e.data + '). Check embedding permissions.'; toast(message); fail(message); } } }); };
     if (window.YT && YT.Player) make();
-    else { window.onYouTubeIframeAPIReady = make; loadScript('https://www.youtube.com/iframe_api').catch(() => { toast('Could not load YouTube.'); res(); }); }
+    else { window.onYouTubeIframeAPIReady = make; loadScript('https://www.youtube.com/iframe_api').catch(() => fail('Could not load YouTube.')); }
   });
   // YouTube has no seek event, so detect jumps by polling
   const poll = setInterval(() => {
@@ -689,7 +701,7 @@ function mountYouTube(id) {
   }, 500);
   return { custom: true, ready, time: () => (ok ? p.getCurrentTime() : 0), playing: () => ok && p.getPlayerState() === 1,
     seek: (t) => ok && p.seekTo(t, true), play: () => ok && p.playVideo(), pause: () => ok && p.pauseVideo(),
-    destroy() { clearInterval(poll); ro.disconnect(); try { p.destroy(); } catch (e) {} holder.remove(); },
+    destroy() { disposed = true; clearTimeout(timer); clearInterval(poll); ro.disconnect(); try { p.destroy(); } catch (e) {} holder.remove(); },
     dur: () => (ok ? p.getDuration() : 0), vol: (v) => ok && p.setVolume(v * 100), mute: (m) => ok && (m ? p.mute() : p.unMute()),
     rate: (r) => ok && p.setPlaybackRate(r), buffered: () => (ok ? p.getVideoLoadedFraction() : 0),
     buffering: () => ok && p.getPlayerState() === 3, title: () => (ok && p.getVideoData ? p.getVideoData().title : '') };
@@ -758,7 +770,9 @@ async function apply(s) {
       if (revision !== applyRevision || player !== cur) return;
       updateSubtitles();
       if (custom) applyAudio();
-      if (Math.abs(player.time() - s.time) > 0.8) player.seek(s.time);
+      const elapsed = s.playing && Number.isFinite(s.serverAt) && typeof clockOffset === 'number' ? Math.max(0, Math.min(30, (Date.now() + clockOffset - s.serverAt) / 1000)) : 0;
+      const target = s.time + elapsed;
+      if (Math.abs(player.time() - target) > 0.8) player.seek(target);
       if (s.playing && !player.playing()) await player.play();
       if (!s.playing && player.playing()) player.pause();
     }
@@ -772,6 +786,8 @@ async function apply(s) {
   }
 }
 socket.on('state', apply);
+// Periodic read-only correction for viewers; never sends a playback command.
+setInterval(() => { if (joined && socket.connected && cur && !applying && !dragging && !document.hidden && !isHost()) socket.emit('resync'); }, 8000);
 $('resync').onclick = () => socket.emit('resync');
 socket.on('connect', () => { if (code) { joined = false; socket.emit('join', { code, user: $('name').value.trim() || 'Guest', clientId, password: $('password').value, create: false, resumeToken: readResumeToken(code) }); } syncClock(); });
 socket.on('joined', (session) => {
@@ -1182,21 +1198,35 @@ $('file').onchange = () => {
 };
 
 // ---- chat ----
-function addMsg(m) {
+let replyTo = null;
+function clearReply() { replyTo = null; $('reply-strip').classList.add('hidden'); }
+$('cancel-reply').onclick = clearReply;
+function addMsg(m, history = false) {
   const d = document.createElement('div');
   d.className = 'm' + (m.system ? ' sys' : '');
   if (m.system) d.textContent = m.msg;
-  else { const b = document.createElement('b'); b.textContent = m.name + '  '; d.append(b, document.createTextNode(m.msg)); }
-  $('msgs').append(d); $('msgs').scrollTop = 1e9;
+  else {
+    d.classList.toggle('mine', !!m.mine);
+    const b = document.createElement('b'); b.textContent = m.mine ? 'You' : m.name;
+    d.append(b);
+    if (m.reply) { const quote = document.createElement('small'); quote.className = 'v2-reply'; quote.textContent = m.reply.name + ': ' + m.reply.msg; d.append(quote); }
+    const body = document.createElement('span'); body.className = 'v2-message'; body.textContent = m.msg; d.append(body);
+    const meta = document.createElement('div'); meta.className = 'v2-message-meta';
+    if (m.at) { const time = document.createElement('time'); time.textContent = new Date(m.at).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'}); meta.append(time); }
+    if (m.id) { const reply = document.createElement('button'); reply.type = 'button'; reply.className = 'ghost'; reply.textContent = 'Reply'; reply.onclick = () => { replyTo = m.id; $('reply-label').textContent = 'Replying to ' + m.name + ': ' + m.msg.slice(0, 80); $('reply-strip').classList.remove('hidden'); $('chatin').focus(); }; meta.append(reply); }
+    d.append(meta);
+  }
+  $('msgs').append(d); while ($('msgs').children.length > 200) $('msgs').firstElementChild.remove(); $('msgs').scrollTop = 1e9;
   if (m.tid) setTyping(m.tid, null);
-  if (!m.system && !m.mine) { noteUnread(); companion.alertMessage(m); }
+  if (!history && !m.system && !m.mine) { noteUnread(); companion.alertMessage(m); }
 }
 socket.on('chat', addMsg);
+socket.on('chat-history', list => { $('msgs').replaceChildren(); clearReply(); if (Array.isArray(list)) list.forEach(m => addMsg(m, true)); });
 socket.on('chat-cleared', () => { $('msgs').textContent = ''; typers.forEach((x) => clearTimeout(x.t)); typers.clear(); renderTyping(); addMsg({ system: true, msg: 'The host cleared the chat' }); });
 $('chatform').onsubmit = (e) => {
   e.preventDefault(); const t = $('chatin').value.trim(); if (!t) return;
   if (!socket.connected) return toast('You are offline. Reconnecting…');
-  socket.emit('chat', t); $('chatin').value = ''; sendTyping(false);
+  socket.emit('chat', { text: t, replyTo }); $('chatin').value = ''; clearReply(); sendTyping(false);
 };
 
 // typing indicator
@@ -1291,7 +1321,8 @@ socket.on('disconnect', (why) => {
   showConn(true);
 });
 socket.on('connect_error', () => { if (code) showConn(true); });
-socket.on('joined', () => { if (!$('conn').classList.contains('hidden')) toast('Back online'); showConn(false); });
+socket.on('joined', () => { $('sync-status').textContent = '● Connected'; if (!$('conn').classList.contains('hidden')) toast('Back online'); showConn(false); });
+socket.on('disconnect', () => { $('sync-status').textContent = 'Reconnecting'; });
 socket.on('join-error', () => showConn(false));
 addEventListener('online', () => { if (!socket.connected) socket.connect(); });
 // Waiting for a buffering viewer
@@ -1525,5 +1556,6 @@ socket.on('kicked', () => companion.reset());
 socket.on('room-ended', () => companion.reset());
 socket.on('join-error', () => companion.reset());
 </script>
+<script src="/v2.js" defer></script>
 </body>
 </html>

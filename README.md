@@ -164,3 +164,12 @@ Room state is in memory; uploads are temporary. **End party** removes that room'
 - HTTPS and browser notification support are required for system alerts. Device focus modes, denied permissions and mobile background suspension can prevent alerts. This is not push messaging after the page closes. Mobile operating systems may also suspend playback, sockets or the separate converted Drive soundtrack; uninterrupted background playback cannot be guaranteed on every device.
 
 Validation before release: test a direct MP4 and Drive video on desktop Chrome/Edge and mobile Safari/Chrome; try tab/app switching, manual PiP, fullscreen chat, notification allow/deny, notification clicks and host pause/seek while a viewer uses PiP.
+
+
+## Watchify 2.0 development branch
+- Room-lifetime capability links protect uploaded media and subtitles; anyone with the full link can use it while the room is active. They are not individual user authentication.
+- Room passwords are stored as keyed digests, and chat history is limited to 150 messages in RAM until the room ends. Replies and timestamps are supported.
+- The external yt-dlp resolver is disabled by default. Enable `ENABLE_EXTERNAL_RESOLVER=1` only in a network-isolated deployment.
+- Periodic viewer resync includes server timestamps. YouTube loading failures now reject with a timeout.
+- PWA manifest and install affordance, metadata, dark violet UI and chat notification privacy toggle added. Installation depends on browser support; no offline media or background push is promised.
+- Still pending: Redis and persistent storage, WebRTC/TURN, cross-device profiles, shared transcoding, full end-to-end browser verification and remaining roadmap items. This branch is not a production release.
