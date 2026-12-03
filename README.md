@@ -145,15 +145,6 @@ Room state is in memory; uploads are temporary. **End party** removes that room'
 - Deletion cannot remove files already downloaded or cached outside Watchify.
 - Stream only content you have permission to use.
 
----
-
-<div align="center">
-
-**Made with ❤️ by [Priyanshu Sharma](https://portfolio.mixify.co.in/)**
-
-[Watchify](https://watchify.mixify.co.in/) · [Mixify](https://mixify.co.in/) · [Portfolio](https://portfolio.mixify.co.in/)
-
-</div>
 
 ## Mini-player and chat alerts
 
@@ -183,3 +174,13 @@ Live deploy and multi-device end-to-end verification were not performed as part 
 
 ### TURN credential security
 The `/rtc-config` route requires membership in an active room and uses `TURN_SECRET` to generate coturn-compatible, time-limited HMAC-SHA1 REST credentials (username expires in 30 minutes). Configure coturn with `use-auth-secret` and `static-auth-secret` matching `TURN_SECRET`, and provide `TURN_URL`. A relay connection may need refreshing for calls lasting beyond credential expiry; this feature does not guarantee continuous multi-hour relay connections.
+
+---
+
+<div align="center">
+
+**Made with ❤️ by [Priyanshu Sharma](https://portfolio.mixify.co.in/)**
+
+[Watchify](https://watchify.mixify.co.in/) · [Mixify](https://mixify.co.in/) · [Portfolio](https://portfolio.mixify.co.in/)
+
+</div>
