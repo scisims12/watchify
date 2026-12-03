@@ -6,7 +6,9 @@
  */
 .mobile-cinema-actions,.mobile-sheet,.mobile-sheet-scrim,.mobile-chat-close,.mobile-chat-badge{display:none}
 @media (max-width:860px){
-  #room{
+  /* Keep the room out of the document until the join succeeds. */
+  #room.hidden{display:none!important}
+  #room:not(.hidden){
     display:flex!important;
     flex-direction:column;
     align-content:initial!important;
