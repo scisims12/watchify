@@ -116,7 +116,7 @@
       const room = getRoom(), epoch = alertEpoch;
       const title = String(message.name || 'Friend').slice(0, 20) + ' · Watchify';
       const data = { url: location.origin + location.pathname + '#' + room };
-      const opts = { body: String(message.msg).slice(0, 500), tag: 'watchify-chat-' + room, data };
+      const opts = { body: read('wp-hide-alert-text', '0') === '1' ? 'New message in your watch party' : String(message.msg).slice(0, 500), tag: 'watchify-chat-' + room, data };
       try {
         const reg = await worker();
         if (disposed || epoch !== alertEpoch || room !== getRoom() || !notifications || !away()) return;

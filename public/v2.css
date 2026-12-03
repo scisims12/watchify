@@ -1,0 +1,24 @@
+/* Watchify 2.0 theme overrides, kept separate from the original player layout. */
+:root{--blue:#8659ee;--glass:rgba(28,24,42,.85);--glass2:rgba(255,255,255,.065);--line:rgba(189,166,255,.16)}
+body{background:radial-gradient(ellipse at 25% 0%,#30204c 0%,transparent 55%),radial-gradient(ellipse at 100% 90%,#152444 0%,transparent 50%),#0e0e17}
+#home .card{max-width:540px;width:100%;padding:clamp(22px,5vw,44px);border-radius:30px;border-color:#b18bff35}
+#home h1{font-size:clamp(2rem,5vw,3rem);line-height:1.05;letter-spacing:-.05em}
+.v2-eyebrow{display:inline-block;font-size:.68rem;font-weight:700;letter-spacing:.16em;color:#c4a6ff;margin:12px 0 0}
+.v2-gradient{background:linear-gradient(90deg,#cfadff,#a78bfa);background-clip:text;color:transparent}
+.v2-features,.v2-footer{display:flex;gap:12px;flex-wrap:wrap;justify-content:center;align-items:center;font-size:.78rem;margin-top:18px;color:#c8b9df}
+.v2-footer a{color:#d0b5ff}
+#room header,#room aside{border-radius:18px}
+#sync-status{font-size:.7rem;color:#77dba7;white-space:nowrap}
+.v2-chat-heading{display:flex;justify-content:space-between;align-items:center;padding:10px 16px;border-bottom:1px solid var(--line);font-weight:700}
+.v2-chat-heading button{font-size:.7rem;padding:6px 10px}
+#msgs .m{display:grid;gap:4px;border-radius:14px;max-width:90%;min-width:96px}
+#msgs .m.mine{align-self:flex-end;background:#5c3c99}
+.v2-message{white-space:pre-wrap;overflow-wrap:anywhere}
+.v2-message-meta{display:flex;align-items:center;justify-content:flex-end;gap:6px;font-size:.66rem;color:#c9bfd9}
+.v2-message-meta button{padding:3px 7px;font-size:.65rem}
+.v2-reply{border-left:3px solid #c6a5ff;padding:4px 6px;background:#0003;border-radius:4px;overflow-wrap:anywhere}
+#reply-strip{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 12px;font-size:.78rem;background:#33274d}
+#reply-label{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+button:focus-visible,input:focus-visible,select:focus-visible,a:focus-visible{outline:2px solid #c6aaff;outline-offset:3px}
+@media(max-width:640px){#home .card{padding:24px 18px}#sync-status{font-size:.62rem}#chatin,#chatform button{min-height:44px}.v2-features{gap:8px;font-size:.7rem}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important;scroll-behavior:auto!important}}

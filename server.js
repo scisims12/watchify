@@ -150,7 +150,19 @@ const upload = multer({
 });
 
 app.use(express.static(path.join(__dirname, 'public')));
-app.use('/uploads', express.static(UP, { index: false, dotfiles: 'deny', maxAge: '1h' })); // range requests supported; no directory listing
+// Room-scoped, revocable capability links; sendFile preserves HTTP Range support.
+function mediaUrl(room, filename) {
+  return '/uploads/' + filename + '?room=' + room.code + '&token=' + room.mediaToken;
+}
+app.get('/uploads/:filename', (req, res) => {
+  const room = rooms[cleanCode(req.query.room)], filename = req.params.filename, token = String(req.query.token || '');
+  if (!room || !/^[a-f0-9]{32}\.(mp4|webm|mov|m4v|ogg|ogv|vtt)$/.test(filename) ||
+      !(room.uploads.has(filename) || room.subtitle === filename) ||
+      !/^[a-f0-9]{64}$/.test(token) || !crypto.timingSafeEqual(Buffer.from(token), Buffer.from(room.mediaToken)))
+    return res.status(403).json({ error: 'This media link is not valid for an active room.' });
+  res.set('Cache-Control', 'private, no-store');
+  res.sendFile(filename, { root: UP, dotfiles: 'deny', cacheControl: false });
+});
 
 // OAuth 2.0 authorization-code flow: server receives and holds tokens, not the frontend.
 app.use('/google-drive', (req, res, next) => { res.set('Cache-Control', 'no-store'); next(); });
@@ -450,7 +462,7 @@ app.post('/upload', (req, res) => {
       return res.status(410).json({ error: 'This room has ended or upload permission changed.' });
     }
     room.uploads.add(req.file.filename);
-    res.json({ url: '/uploads/' + req.file.filename, name: req.file.originalname });
+    res.json({ url: mediaUrl(room, req.file.filename), name: req.file.originalname });
   });
 });
 
@@ -500,7 +512,7 @@ app.post('/subtitle', (req, res) => {
     if (room.subtitle) fs.promises.unlink(path.join(UP, room.subtitle)).catch(console.error);
     room.uploadBytes -= room.subtitleBytes; totalUploadBytes -= room.subtitleBytes;
     room.subtitle = filename; room.subtitleBytes = size;
-    const info = { url: '/uploads/' + filename, name: req.file.originalname };
+    const info = { url: mediaUrl(room, filename), name: req.file.originalname };
     io.to(code).emit('subtitle', info);
     res.json(info);
   });
@@ -530,6 +542,8 @@ function blockedAddress(address) {
 }
 let activeResolves = 0;
 app.get('/resolve', async (req, res) => {
+  // Optional third-party extraction is disabled unless an operator explicitly enables it.
+  if (process.env.ENABLE_EXTERNAL_RESOLVER !== '1') return res.status(422).json({ error: 'Use a YouTube, Vimeo, Drive or direct video link. External site extraction is disabled.' });
   const code = cleanCode(req.get('x-room-code'));
   const socket = io.sockets.sockets.get(req.get('x-socket-id'));
   const room = rooms[code];
@@ -577,7 +591,7 @@ setInterval(() => { for (const r of Object.values(rooms)) if (r.playing && r.vid
 setInterval(() => { for (const r of Object.values(rooms)) if (!r.members.size && !r.hostTimer && !keepAlive(r)) destroyRoom(r); }, 60000);
 setInterval(() => { const now = Date.now(); for (const [ip, hits] of inviteHits) if (hits.every((t) => now - t >= 60000)) inviteHits.delete(ip); }, 60000);
 const currentTime = (r) => (r.playing ? r.time + (Date.now() - r.at) / 1000 : r.time);
-const snapshot = (r) => ({ video: r.video, playing: r.playing, time: currentTime(r), seq: r.seq });
+const snapshot = (r) => ({ video: r.video, playing: r.playing, time: currentTime(r), seq: r.seq, serverAt: Date.now() });
 const validId = (v) => typeof v === 'string' && /^[a-f0-9-]{32,64}$/i.test(v);
 const cleanCode = (v) => String(v || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12);
 const members = (r) => [...r.members.values()].sort((a, b) => a.at - b.at);
@@ -621,7 +635,11 @@ function cleanVideo(v, r) {
   if (v.provider === 'vimeo' && !/^\d{6,15}$/.test(v.id || '')) return null;
   if (v.provider === 'drive' && !DRIVE_ID.test(v.id || '')) return null;
   if (v.provider === 'html5' && !(typeof v.url === 'string' && (v.url.startsWith('/uploads/') || /^https?:\/\//i.test(v.url)))) return null;
-  if (v.provider === 'html5' && v.url.startsWith('/uploads/') && !r.uploads.has(v.url.slice('/uploads/'.length))) return { error: 'This upload does not belong to this room.' };
+  if (v.provider === 'html5' && v.url.startsWith('/uploads/')) {
+    const filename = v.url.slice('/uploads/'.length).split('?')[0];
+    if (!r.uploads.has(filename)) return { error: 'This upload does not belong to this room.' };
+    v = { ...v, url: mediaUrl(r, filename) };
+  }
   return { provider: v.provider, id: String(v.id || '').slice(0, 40), url: String(v.url || '').slice(0, 2000), name: String(v.name || '').slice(0, 120) };
 }
 const videoLabel = (v) => v.name || { youtube: 'YouTube video', vimeo: 'Vimeo video', html5: 'Video link', drive: 'Google Drive video' }[v.provider];
@@ -797,7 +815,7 @@ io.on('connection', (socket) => {
     if (code.length < 5 || !validId(id) || typeof payload.create !== 'boolean') return socket.emit('join-error', 'Invalid room or browser ID.');
     if (!rooms[code] && !payload.create) return socket.emit('join-error', 'Room not found. Check the code, or create a new room.');
     if (!rooms[code] && Object.keys(rooms).length >= MAX_ROOMS) return socket.emit('join-error', 'The server is busy. Please try again later.');
-    const r = rooms[code] || (rooms[code] = { code, authSecret: crypto.randomBytes(32), video: null, playing: false, time: 0, at: Date.now(), hostClientId: id,
+    const r = rooms[code] || (rooms[code] = { code, authSecret: crypto.randomBytes(32), mediaToken: crypto.randomBytes(32).toString('hex'), chatHistory: [], video: null, playing: false, time: 0, at: Date.now(), hostClientId: id,
       members: new Map(), uploads: new Set(), subtitle: null, subtitleBytes: 0, uploadBytes: 0, activeUploads: new Set(), banned: new Set(), mode: 'everyone', remoteId: null, locked: false, password: '', readyCheck: null, countdownAt: null, hostTimer: null,
       name: '', maxMembers: 0, chatMuted: false, queue: [], suggestions: [], seq: 0, autoPaused: false, buffering: new Map(), bufCooldown: new Map(), leaving: new Map(), fails: [],
       brb: new Map(), brbPaused: false, vibe: 'cinema', schedule: null, remoteUntil: 0, remoteTimer: null, modeBefore: null,
@@ -808,7 +826,7 @@ io.on('connection', (socket) => {
     if (r.locked && id !== r.hostClientId && ![...r.members.values()].some((m) => m.id === id)) {
       const now = Date.now(); r.fails = r.fails.filter((t) => now - t < 60000);
       if (r.fails.length >= 10) return socket.emit('join-error', 'Too many wrong passwords. Please try again in a minute.');
-      if (payload.password !== r.password) { r.fails.push(now); return socket.emit('join-error', 'Incorrect room password.'); }
+      if (typeof payload.password !== 'string' || payload.password.length > 64 || !crypto.timingSafeEqual(crypto.createHmac('sha256', r.authSecret).update(payload.password).digest(), Buffer.from(r.password, 'hex'))) { r.fails.push(now); return socket.emit('join-error', 'Incorrect room password.'); }
     }
     const present = new Set([...r.members.values()].map((m) => m.id));
     if (!present.has(id) && id !== r.hostClientId && present.size >= (r.maxMembers || MAX_MEMBERS)) return socket.emit('join-error', 'This room is full.');
@@ -827,7 +845,8 @@ io.on('connection', (socket) => {
     socket.emit('joined', { code, resumeToken: resumeToken(r, id) });
     r.stats.ids.set(id, socket.data.name);
     socket.emit('state', snapshot(r));
-    socket.emit('subtitle', r.subtitle ? { url: '/uploads/' + r.subtitle } : null);
+    socket.emit('chat-history', r.chatHistory.map(({ author, ...m }) => ({ ...m, mine: author === id })));
+    socket.emit('subtitle', r.subtitle ? { url: mediaUrl(r, r.subtitle) } : null);
     socket.emit('heat', r.heat); socket.emit('notes', notesFor(r, id)); socket.emit('brb', brbNames(r));
     if (r.autoPaused) socket.emit('waiting', bufferingNames(r));
     if (!back) announce(r, `${socket.data.name} joined`);
@@ -849,7 +868,7 @@ io.on('connection', (socket) => {
     if (!room) return deny(socket);
     const r = rooms[room];
     if (!allowed(socket, r)) return deny(socket);
-    if (typeof data.playing !== 'boolean' || !Number.isFinite(data.time)) return;
+    if (typeof data.playing !== 'boolean' || !Number.isFinite(data.time) || (data.seq !== undefined && data.seq !== r.seq)) return;
     if (data.playing && r.brb.size) { socket.emit('state', snapshot(r)); return deny(socket, `Waiting for ${brbNames(r).join(', ')} to come back.`); }
     r.playing = data.playing; r.time = Math.min(86400, Math.max(0, data.time)); r.at = Date.now(); r.autoPaused = false;
     if (r.playing && r.buffering.size) bufferSync(r); // someone is still buffering: everyone waits
@@ -870,7 +889,7 @@ io.on('connection', (socket) => {
     if (!room || !host(socket, rooms[room])) return;
     if (typeof data.locked !== 'boolean' || typeof data.password !== 'string' || data.password.length > 64) return;
     if (data.locked && !data.password.trim()) return deny(socket, 'Enter a password to lock the room.');
-    const r = rooms[room]; r.locked = data.locked; r.password = data.locked ? data.password : ''; broadcast(r);
+    const r = rooms[room]; r.locked = data.locked; r.password = data.locked ? crypto.createHmac('sha256', r.authSecret).update(data.password).digest('hex') : ''; broadcast(r);
   });
   socket.on('request-remote', () => {
     if (!room) return;
@@ -985,7 +1004,7 @@ io.on('connection', (socket) => {
     if (!room || !host(socket, rooms[room]) || typeof on !== 'boolean') return;
     const r = rooms[room]; r.chatMuted = on; announce(r, on ? 'The host muted the chat' : 'The host unmuted the chat'); broadcast(r);
   });
-  socket.on('clear-chat', () => { if (room && host(socket, rooms[room])) io.to(room).emit('chat-cleared'); });
+  socket.on('clear-chat', () => { if (room && host(socket, rooms[room])) { rooms[room].chatHistory.length = 0; io.to(room).emit('chat-cleared'); } });
   socket.on('set-room-name', (name) => {
     if (!room || !host(socket, rooms[room]) || typeof name !== 'string') return;
     const r = rooms[room]; r.name = name.replace(/[\u0000-\u001f\u007f<>]/g, '').trim().slice(0, 40); broadcast(r);
@@ -1019,12 +1038,16 @@ io.on('connection', (socket) => {
     if (!room) return;
     const r = rooms[room], d = socket.data;
     if (r.chatMuted && d.clientId !== r.hostClientId) return deny(socket, 'Chat is muted by the host.');
-    msg = String(msg || '').trim().slice(0, 500);
+    const replyId = typeof msg === 'object' && msg ? msg.replyTo : null;
+    msg = (typeof msg === 'string' ? msg : typeof msg?.text === 'string' ? msg.text : '').trim().slice(0, 500);
     if (!msg || limited(socket, 'chat')) return;
     const now = Date.now();
     if (d.lastMsg === msg && now - d.lastMsgAt < 10000) return deny(socket, 'Please do not repeat the same message.');
     d.lastMsg = msg; d.lastMsgAt = now;
-    const out = { name: d.name, msg, tid: d.tid };
+    const original = r.chatHistory.find(m => m.id === replyId);
+    const out = { id: newId(), name: d.name, msg, tid: d.tid, at: now, reply: original ? { name: original.name, msg: original.msg.slice(0, 120) } : null };
+    r.chatHistory.push({ ...out, author: d.clientId });
+    if (r.chatHistory.length > 150) r.chatHistory.shift();
     socket.to(room).emit('chat', out); socket.emit('chat', { ...out, mine: true });
   });
 
