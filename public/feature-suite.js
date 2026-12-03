@@ -50,7 +50,7 @@ function safeVideo(v){if(!v||!['youtube','vimeo','html5'].includes(v.provider))r
  if(v.provider==='html5' && (!/^https?:\/\//.test(v.url||'')||/token=|googleusercontent/i.test(v.url)))return null;
  return {provider:v.provider,id:String(v.id||'').slice(0,40),url:String(v.url||'').slice(0,1400),name:String(v.name||'').slice(0,100)};
 }
-let historyVideo='',lastHistoryAt=0;
+let historyVideo='',lastHistoryAt=0,pendingResume=null;
 function saveHistory(v,time){
  const safe=safeVideo(v);if(!safe)return;
  const key=safe.provider+':'+(safe.id||safe.url);const now=Date.now();
@@ -65,9 +65,10 @@ function renderHistory(){
    const title=document.createElement('span');title.textContent=(item.video.name||item.video.provider)+' · '+Math.floor(item.time/60)+'m';
    row.append(title,button('Load',()=>{
      if(!joined||!canControl())return toast('Playback control required.');
-     // Setting video then seeking is intentionally not automatic; playback always starts paused.
+     // Restore after the new video is mounted, then propagate a paused seek to the room.
+     pendingResume={key:item.key,time:item.time,expires:Date.now()+12000};
      socket.emit('video',item.video);
-     toast('Video loaded. Use the seek bar to return to '+Math.floor(item.time/60)+' min.');
+     toast('Loading saved position…');
    }));el.append(row);
  }
  if(!history.length)el.textContent='No public videos watched yet.';
@@ -75,6 +76,18 @@ function renderHistory(){
 byId('history-clear')?.addEventListener('click',()=>{history=[];safeSave('watchify-history',history);renderHistory();});
 setInterval(()=>{if(joined&&cur&&curKey){try{const v=JSON.parse(curKey);saveHistory(v,cur.time?.());}catch{}}},10000);
 renderHistory();
+socket.on('state',s=>{
+ if(!pendingResume||Date.now()>pendingResume.expires){pendingResume=null;return;}
+ const v=s?.video,safe=safeVideo(v);
+ if(!safe || (safe.provider+':'+(safe.id||safe.url))!==pendingResume.key)return;
+ const resume=pendingResume;pendingResume=null;
+ Promise.resolve(cur?.ready).then(()=>{
+   if(!joined||!canControl()||!cur||!Number.isFinite(resume.time))return;
+   const t=Math.max(0,Math.min(cur.dur?.()||86400,resume.time));
+   cur.seek(t);
+   socket.emit('control',{playing:false,time:t,seq:s.seq});
+ }).catch(()=>toast('Could not restore the saved position.'));
+});
 
 /* Provider-controlled quality selection. HTML5 HLS supports explicit levels where hls.js exposes them. */
 const quality=byId('feature-quality');let lastQualityKey='';
@@ -135,7 +148,7 @@ function createPeer(id){
  for(const track of localStream.getTracks())pc.addTrack(track,localStream);
  pc.onicecandidate=e=>{if(e.candidate)socket.emit('rtc-signal',{to:id,candidate:e.candidate.toJSON()});};
  pc.ontrack=e=>{if(e.streams[0])attachRemote(id,e.streams[0]);};
- pc.onconnectionstatechange=()=>{if(['failed','closed'].includes(pc.connectionState))removePeer(id);};
+ pc.onconnectionstatechange=()=>{if(pc.connectionState==='failed')callStatus('Peer connection failed. A TURN relay may be required.');if(pc.connectionState==='closed')removePeer(id);};
  return pc;
 }
 async function offer(id){

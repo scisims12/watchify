@@ -794,6 +794,7 @@ function checkReady(r) { if (r.readyCheck) io.to(r.code).emit('ready-status', { 
 // Disk must survive deployments. Persist no Google OAuth tokens or uploaded media.
 const ROOM_STATE_FILE = process.env.ROOM_STATE_FILE || '';
 const roomStore = require(path.join(__dirname, 'room-store.js'));
+// Set TURN_URL, TURN_USERNAME and TURN_CREDENTIAL for networks that require relay.
 const ROOM_TTL = 2 * 3600000;
 function makeRoom(code, id) {
   return { code, authSecret: crypto.randomBytes(32), mediaToken: crypto.randomBytes(32).toString('hex'), chatHistory: [], video: null, playing: false, time: 0, at: Date.now(), hostClientId: id,
@@ -807,7 +808,7 @@ function serializableRoom(r) {
   // Streamable external media only. Drive OAuth sessions and upload files are never stored.
   const v = r.video;
   const safeVideo = v && (v.provider === 'youtube' || v.provider === 'vimeo' ||
-    (v.provider === 'html5' && /^https?:\/\//.test(v.url || ''))) ? v : null;
+    (v.provider === 'html5' && /^https?:\/\//.test(v.url || '') && !/[?&](token|signature|key|auth)=/i.test(v.url || ''))) ? v : null;
   return {
     code:r.code, hostClientId:r.hostClientId, authSecret:r.authSecret.toString('hex'),
     password:r.password, locked:r.locked, mode:r.mode, name:r.name, maxMembers:r.maxMembers,
@@ -842,6 +843,7 @@ function recoverRooms() {
       r.stats.ids=new Map(Array.isArray(state.ids)?state.ids.filter(x=>Array.isArray(x)&&validId(x[0])).slice(-100):[]);
       r.banned=new Set(Array.isArray(state.banned)?state.banned.filter(validId).slice(-100):[]);
       r.chatHistory=Array.isArray(state.chatHistory)?state.chatHistory.slice(-150).filter(x=>x && typeof x.msg==='string' && typeof x.id==='string'):[];
+      r.friendRequests=new Map();
       if (state.video && (state.video.provider==='youtube'||state.video.provider==='vimeo'||
           (state.video.provider==='html5'&&/^https?:\/\//.test(state.video.url||'')))) {
         const video=cleanVideo(state.video,r);
@@ -853,6 +855,13 @@ function recoverRooms() {
   }
 }
 
+app.get('/rtc-config', (_req,res) => {
+  const iceServers=[{urls:'stun:stun.l.google.com:19302'}];
+  const url=process.env.TURN_URL || '';
+  if(/^(turns?:)[^\s]+$/i.test(url) && process.env.TURN_USERNAME && process.env.TURN_CREDENTIAL)
+    iceServers.push({urls:url,username:process.env.TURN_USERNAME,credential:process.env.TURN_CREDENTIAL});
+  res.set('Cache-Control','no-store').json({iceServers});
+});
 recoverRooms();
 if (ROOM_STATE_FILE) setInterval(saveRooms,15000).unref?.();
 io.on('connection', (socket) => {
@@ -1185,11 +1194,18 @@ io.on('connection', (socket) => {
     if(!room || !validId(targetId) || limited(socket,'friend'))return;
     const r=rooms[room], target=memberSocket(r,targetId);
     if(!target || targetId===socket.data.clientId)return;
+    r.friendRequests ||= new Map();
+    const key=socket.data.clientId+':'+targetId;
+    if(r.friendRequests.has(key))return;
+    r.friendRequests.set(key,{from:socket.data.clientId,to:targetId,expires:Date.now()+120000});
     target.emit('friend-request',{from:socket.data.clientId,name:socket.data.name});
   });
   socket.on('friend-response', data => {
     if(!room || !data || !validId(data.to) || typeof data.accept!=='boolean'||limited(socket,'friend'))return;
-    const target=memberSocket(rooms[room],data.to);
+    const r=rooms[room],key=data.to+':'+socket.data.clientId,request=r.friendRequests?.get(key);
+    if(!request || Date.now()>request.expires)return;
+    r.friendRequests.delete(key);
+    const target=memberSocket(r,data.to);
     if(target)target.emit('friend-response',{from:socket.data.clientId,name:socket.data.name,accept:data.accept});
   });
   socket.on('brb', (on) => {
@@ -1252,6 +1268,7 @@ io.on('connection', (socket) => {
     r.members.delete(socket.id);
     const cid = socket.data.clientId;
     if (r.callMembers?.delete(cid)) io.to(room).emit('call-member-left', {id:cid});
+    for(const [key,request] of r.friendRequests || [])if(request.from===cid||request.to===cid)r.friendRequests.delete(key);
     if (r.remoteId === cid) endRemote(r);
     if (r.brb.has(cid)) endBrb(r, cid, null);
     if (r.buffering.has(cid)) { clearTimeout(r.buffering.get(cid)); r.buffering.delete(cid); bufferSync(r); }
