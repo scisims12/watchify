@@ -1,0 +1,334 @@
+
+/*
+ * Watchify Cinema Mobile
+ * The desktop layout is untouched. Mobile keeps the player visible and puts
+ * secondary actions into deliberately compact sheets.
+ */
+.mobile-cinema-actions,.mobile-sheet,.mobile-sheet-scrim,.mobile-chat-close,.mobile-chat-badge{display:none}
+@media (max-width:860px){
+  #room{
+    display:flex!important;
+    flex-direction:column;
+    align-content:initial!important;
+    align-items:stretch;
+    justify-content:flex-start;
+    grid-template-rows:none!important;
+    gap:12px;
+    height:auto;
+    min-height:100dvh;
+    padding:max(10px,env(safe-area-inset-top))
+      max(10px,env(safe-area-inset-right))
+      max(16px,env(safe-area-inset-bottom))
+      max(10px,env(safe-area-inset-left));
+  }
+  #room>header{
+    display:grid!important;
+    grid-template-columns:28px max-content minmax(0,1fr) 38px 38px;
+    grid-template-rows:44px!important;
+    grid-auto-rows:0;
+    align-items:center;
+    align-content:center;
+    flex:none;
+    justify-content:stretch;
+    column-gap:6px;
+    row-gap:0!important;
+    width:100%;
+    min-width:0;
+    min-height:58px!important;
+    height:58px!important;
+    padding:7px 10px;
+    border-radius:19px;
+    overflow:hidden;
+  }
+  #room>header .room-logo{grid-column:1;grid-row:1;width:28px;height:28px}
+  #room>header #roomtitle,
+  #room>header .sp,
+  #room>header #invitebtn,
+  #room>header #endparty{display:none!important}
+  #room>header #roomcode{
+    grid-column:2;grid-row:1;
+    font-size:.73rem;
+    padding:.27rem .5rem;
+    white-space:nowrap;
+    max-width:102px;
+    overflow:hidden;
+    text-overflow:ellipsis;
+  }
+  #room>header #sync-status{
+    grid-column:3;grid-row:1;
+    font-size:.64rem;
+    overflow:hidden;
+    white-space:nowrap;
+    text-overflow:ellipsis;
+    min-width:0;
+  }
+  #room>header #chat-toggle{
+    grid-column:4;grid-row:1;
+    justify-self:center;
+    position:relative;
+  }
+  #room>header #menubtn{grid-column:5;grid-row:1;justify-self:center}
+  #room>header #chat-toggle,
+  #room>header #menubtn{
+    display:grid!important;
+    place-items:center;
+    width:38px;
+    height:38px;
+    min-height:38px;
+    border-radius:12px;
+    padding:0;
+  }
+  #room>header .chat-toggle svg{width:19px;height:19px}
+  #room>header #chat-toggle-label{display:none}
+  #room>header #menubtn svg{width:20px;height:20px}
+  #room>main{
+    display:flex;
+    flex:none;
+    flex-direction:column;
+    gap:10px;
+    min-width:0;
+    align-self:stretch;
+    overflow:visible;
+  }
+  #room .stage,
+  #room.chat-collapsed .stage{
+    flex:none;
+    height:auto!important;
+    min-height:0!important;
+    width:100%;
+    aspect-ratio:16/10;
+    border-radius:19px;
+    box-shadow:0 16px 45px #0005;
+  }
+  #room .stage:has(video),
+  #room .stage:has(.yt),
+  #room .stage:has(iframe){aspect-ratio:16/9}
+  #room .stage .empty{padding:12px}
+  #room .stage .empty-content{gap:7px;max-width:300px}
+  #room .stage .empty strong{font-size:clamp(1.1rem,4.7vw,1.35rem);line-height:1.18}
+  #room .stage .empty p{font-size:.78rem;line-height:1.45;max-width:245px}
+  #room .stage .empty-icon{width:42px;height:42px;margin-bottom:2px;display:grid}
+  #room .stage .empty-icon svg{width:24px;height:24px}
+  #room .stage .empty-kicker{display:block;font-size:.55rem}
+  #room .stage .empty-sources{display:none}
+  #room .stage #empty-add{min-height:37px;font-size:.78rem;padding:.55rem .94rem;margin-top:4px}
+  #room .src,
+  #room .watch-options{display:none!important}
+  .mobile-cinema-actions{
+    display:flex;
+    flex-wrap:nowrap;
+    gap:8px;
+    align-items:center;
+    width:100%;
+  }
+  .mobile-cinema-actions button{
+    flex:1;
+    min-width:0;
+    height:43px;
+    min-height:43px;
+    border-radius:13px;
+    padding:8px 12px;
+    font-size:.85rem;
+    white-space:nowrap;
+  }
+  .mobile-cinema-actions .mobile-source-trigger{
+    flex:1.4;
+    background:linear-gradient(120deg,#8c5aff,#7049dc);
+  }
+  .mobile-cinema-actions .mobile-pip-trigger{
+    background:#29233d;
+    color:#e3daf0;
+    border:1px solid #ffffff14;
+  }
+  #room:has(#empty:not(.hidden)) .mobile-cinema-actions{display:none}
+  #room #controlhint{font-size:.74rem;margin:0}
+  #room #chat-sidebar{
+    position:fixed!important;
+    top:auto!important;
+    right:0!important;
+    bottom:0!important;
+    left:0!important;
+    z-index:61;
+    display:flex;
+    flex-direction:column;
+    width:100%;
+    height:min(76dvh,670px)!important;
+    min-height:0!important;
+    max-height:calc(100dvh - 24px);
+    margin:0;
+    border-radius:24px 24px 0 0!important;
+    padding-top:15px;
+    padding-bottom:env(safe-area-inset-bottom);
+    box-shadow:0 -20px 75px #000a;
+    background:#1b172b;
+  }
+  #room.chat-collapsed #chat-sidebar{display:none!important}
+  #room #chat-sidebar::before{
+    content:"";
+    position:absolute;
+    top:7px;left:calc(50% - 21px);
+    width:42px;height:4px;
+    border-radius:5px;background:#ffffff4a;
+    pointer-events:none;
+  }
+  #room #chat-sidebar #users{padding:9px 16px;font-size:.8rem}
+  #room #chat-sidebar .v2-chat-heading{padding:8px 14px;font-size:.88rem;gap:7px}
+  #room #chat-sidebar .v2-chat-heading button{font-size:.68rem;padding:7px 9px}
+  #room #chat-sidebar #msgs{padding:12px 15px}
+  #room #chat-sidebar #chatform{padding:9px 12px}
+  #room #chat-sidebar #chatin{min-width:0}
+  .mobile-chat-close{
+    display:grid;
+    place-items:center;
+    flex:none;
+    width:31px;height:31px;
+    padding:0!important;
+    border-radius:10px!important;
+    font-size:20px!important;
+    line-height:1;
+  }
+  #unread{display:none!important}
+  .mobile-chat-badge{
+    position:absolute;
+    top:-3px;right:-4px;
+    display:grid;
+    place-items:center;
+    min-width:16px;height:16px;
+    padding:0 3px;
+    border-radius:100px;
+    background:#f05b8f;color:white;
+    border:2px solid #211b35;
+    font-size:9px;font-weight:700;
+    pointer-events:none;
+  }
+  .mobile-chat-badge:empty{display:none}
+  .mobile-sheet-scrim{
+    display:none;
+    position:fixed;inset:0;
+    z-index:59;
+    width:100%;
+    height:100%;
+    border:0;
+    border-radius:0;
+    background:#05040ab8;
+    backdrop-filter:blur(5px);
+    -webkit-backdrop-filter:blur(5px);
+    padding:0;
+  }
+  .mobile-sheet-scrim.is-open{display:block}
+  .mobile-sheet{
+    display:none;
+    position:fixed;inset:auto 0 0;
+    z-index:60;
+    max-height:min(82dvh,680px);
+    overflow:auto;
+    overscroll-behavior:contain;
+    width:100%;
+    padding:17px 16px max(22px,env(safe-area-inset-bottom));
+    border-radius:25px 25px 0 0;
+    background:linear-gradient(180deg,#251c37,#171424 70%);
+    color:#f6f1ff;
+    border:1px solid #ac87e841;
+    border-bottom:0;
+    box-shadow:0 -20px 70px #000b;
+  }
+  .mobile-sheet.is-open{display:block}
+  .mobile-sheet::before{
+    content:"";display:block;
+    width:40px;height:4px;background:#ffffff50;
+    border-radius:100px;margin:-7px auto 14px;
+  }
+  .mobile-sheet-head{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:14px}
+  .mobile-sheet-head h2{font-size:1.05rem;letter-spacing:-.02em;margin:0}
+  .mobile-sheet-head button{background:#ffffff13;min-height:35px;padding:6px 12px;font-size:.8rem}
+  .mobile-source-drawer .src{
+    display:grid!important;
+    grid-template-columns:repeat(4,minmax(0,1fr));
+    gap:8px;
+    padding:0;
+    margin:0;
+    width:100%;
+    border:0;
+    border-radius:0;
+    background:none;
+    box-shadow:none;
+    backdrop-filter:none;
+  }
+  .mobile-source-drawer .src input[type=text]{
+    grid-column:1/-1;
+    display:block!important;
+    flex:none;
+    width:100%;
+    min-width:0;
+    min-height:52px;
+    box-sizing:border-box;
+    border:1px solid #9f80d341;
+    border-radius:15px;
+    background:#302943;
+    padding:12px 15px;
+    font-size:1rem;
+  }
+  .mobile-source-drawer .src>button{
+    width:100%;
+    min-width:0;
+    flex:none;
+    padding:10px 2px;
+    min-height:45px;
+    border-radius:13px;
+    font-size:clamp(.74rem,3.8vw,.92rem);
+  }
+  .mobile-source-drawer .src>button#load{background:#8958f0}
+  .mobile-source-hint{font-size:.75rem;color:#b9aec9;line-height:1.5;margin:14px 1px 0}
+  .mobile-tools-drawer .watch-options{
+    display:flex!important;
+    flex-direction:column;
+    align-items:stretch;
+    flex-wrap:nowrap;
+    gap:8px;
+    padding:0;
+    margin:0;
+  }
+  .mobile-tools-drawer .watch-options-title{display:block;font-size:.7rem;text-transform:uppercase;letter-spacing:.12em;color:#bba5df;margin-bottom:3px}
+  .mobile-tools-drawer .watch-options>label{
+    display:flex;align-items:center;gap:12px;
+    min-height:44px;
+    padding:0 11px;
+    background:#ffffff0b;
+    border:1px solid #ffffff12;
+    border-radius:13px;
+    font-size:.86rem;
+  }
+  .mobile-tools-drawer .watch-options input{width:auto;accent-color:#a479fa}
+  .mobile-tools-drawer .watch-options>button{
+    width:100%;
+    text-align:left;
+    padding:12px 14px;
+    min-height:44px;
+    border-radius:13px;
+    font-size:.86rem;
+  }
+  .mobile-tools-drawer .watch-help{width:100%;padding:12px 14px;background:#ffffff08;border-radius:13px}
+  .mobile-tools-drawer .watch-help .hint{font-size:.76rem;margin-top:7px}
+  #room .feature-panel{max-height:none}
+  #room #chat-resize{display:none}
+  #menumodal .mobile-menu-action{width:100%;font-size:.89rem}
+  #menumodal .mobile-menu-danger{color:#ff9dba;background:#832e462b;border:1px solid #e6638859}
+}
+@media (max-width:370px){
+  #room>header{grid-template-columns:26px max-content minmax(0,1fr) 36px 36px;padding:7px 8px;gap:4px}
+  #room>header #chat-toggle,#room>header #menubtn{width:35px;height:35px;min-height:35px}
+  #room>header #sync-status{font-size:.57rem}
+  #room .stage .empty-icon{display:none}
+  #room .stage .empty-content{gap:5px}
+  #room .stage .empty p{font-size:.73rem}
+  #room .stage .empty strong{font-size:1.08rem}
+}
+@media (max-width:860px) and (orientation:landscape) and (max-height:520px){
+  #room .stage,
+  #room.chat-collapsed .stage{aspect-ratio:auto!important;height:65dvh!important;min-height:0!important}
+  .mobile-sheet{max-height:95dvh}
+  #room #chat-sidebar{height:95dvh!important;max-height:95dvh}
+}
+@media (prefers-reduced-motion:reduce){
+  .mobile-sheet,.mobile-sheet-scrim{transition:none!important}
+}
