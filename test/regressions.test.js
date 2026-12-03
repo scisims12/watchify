@@ -144,3 +144,42 @@ test('failed player loads are caught and can be retried with Resync', async () =
   assert.equal(h.context.curKey, '');
   assert.equal(h.calls[0][0], 'error');
 });
+
+
+test('chat replies and bounded history survive rejoining a room', () => {
+  const h = harness(), host = create(h);
+  host.send('chat', { text: 'Ready?' });
+  const first = host.last('chat');
+  assert.equal(first.msg, 'Ready?');
+  assert.ok(first.id);
+  host.send('chat', { text: 'Yes!', replyTo: first.id });
+  assert.equal(host.last('chat').reply.msg, 'Ready?');
+  const guest = h.connect();
+  guest.send('join', { code: 'MOVIE1', clientId: 'b'.repeat(32), create: false });
+  assert.equal(guest.last('chat-history').length, 2);
+  assert.equal(guest.last('chat-history')[0].mine, false);
+  host.send('clear-chat');
+  assert.equal(h.rooms.MOVIE1.chatHistory.length, 0);
+});
+test('upload route checks room capability before serving a file', () => {
+  const h = harness(), host = create(h), room = h.rooms.MOVIE1;
+  const filename = 'c'.repeat(32) + '.mp4';
+  room.uploads.add(filename);
+  const route = h.routes.get('GET /uploads/:filename');
+  const request = token => ({ params: {filename}, query: {room:'MOVIE1',token} });
+  const response = () => ({ status(n){this.statusCode=n;return this;},json(){},set(){},sendFile(f){this.file=f;} });
+  const denied = response(); route(request('a'.repeat(64)),denied); assert.equal(denied.statusCode,403);
+  const allowed = response(); route(request(room.mediaToken),allowed); assert.equal(allowed.file,filename);
+  host.send('end-party');
+  const expired = response(); route(request(room.mediaToken),expired); assert.equal(expired.statusCode,403);
+});
+test('room password uses a keyed digest and validates guests', () => {
+  const h = harness(), host = create(h);
+  host.send('set-lock',{locked:true,password:'private-room'});
+  assert.notEqual(h.rooms.MOVIE1.password,'private-room');
+  const guest=h.connect();
+  guest.send('join',{code:'MOVIE1',clientId:'d'.repeat(32),create:false,password:'wrong'});
+  assert.match(guest.last('join-error'),/Incorrect/);
+  guest.send('join',{code:'MOVIE1',clientId:'d'.repeat(32),create:false,password:'private-room'});
+  assert.equal(guest.last('joined').code,'MOVIE1');
+});

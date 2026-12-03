@@ -12,7 +12,6 @@
 <meta property="og:url" content="https://watchify.mixify.co.in/">
 <meta name="twitter:card" content="summary">
 <link rel="manifest" href="/manifest.webmanifest">
-<link rel="stylesheet" href="/v2.css">
 <link rel="icon" type="image/svg+xml" href="/logo.svg">
 <link rel="apple-touch-icon" href="/logo.svg">
 <meta name="theme-color" content="#10162c">
@@ -284,6 +283,7 @@ aside{border-radius:26px;display:flex;flex-direction:column;min-height:0;overflo
 .watch-options .hint{flex-basis:100%;margin:0;font-size:12px}
 @media(max-width:600px){#movie-chat-alerts{top:52px;right:10px;width:min(280px,calc(100% - 20px))}.watchify-chat-preview{padding:9px 11px;max-height:110px}}
 </style>
+<link rel="stylesheet" href="/v2.css">
 </head>
 <body>
 
@@ -1216,7 +1216,7 @@ function addMsg(m, history = false) {
     if (m.id) { const reply = document.createElement('button'); reply.type = 'button'; reply.className = 'ghost'; reply.textContent = 'Reply'; reply.onclick = () => { replyTo = m.id; $('reply-label').textContent = 'Replying to ' + m.name + ': ' + m.msg.slice(0, 80); $('reply-strip').classList.remove('hidden'); $('chatin').focus(); }; meta.append(reply); }
     d.append(meta);
   }
-  $('msgs').append(d); $('msgs').scrollTop = 1e9;
+  $('msgs').append(d); while ($('msgs').children.length > 200) $('msgs').firstElementChild.remove(); $('msgs').scrollTop = 1e9;
   if (m.tid) setTyping(m.tid, null);
   if (!history && !m.system && !m.mine) { noteUnread(); companion.alertMessage(m); }
 }
