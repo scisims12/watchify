@@ -288,9 +288,21 @@ aside{border-radius:26px;display:flex;flex-direction:column;min-height:0;overflo
 <body>
 
 <section id="home">
+  <div class="home-showcase" aria-hidden="true">
+    <div class="showcase-kicker"><span></span> THE GOOD PART IS TOGETHER</div>
+    <div class="showcase-title">Your friends.<br>Your screen.<br><em>Your movie night.</em></div>
+    <p>One room. One shared moment. From anywhere.</p>
+    <div class="showcase-screen">
+      <div class="showcase-top"><span>▶ &nbsp; Watchify cinema</span><span class="showcase-online">● In sync</span></div>
+      <div class="showcase-art"><div class="showcase-moon"></div><div class="showcase-mountain"></div><div class="showcase-mountain second"></div><div class="showcase-play"><svg viewBox="0 0 24 24"><path d="M9 5l11 7-11 7z" fill="currentColor"/></svg></div><div class="showcase-preview"><b>Movie night</b><small>Everyone is ready!</small></div></div>
+      <div class="showcase-progress"><span></span></div>
+      <div class="showcase-bottom"><span class="showcase-avatars"><i>A</i><i>R</i><i>S</i></span><span>Watch together · Chat live</span></div>
+    </div>
+    <div class="showcase-foot">Private rooms &nbsp; · &nbsp; No account required &nbsp; · &nbsp; Any device</div>
+  </div>
   <div class="card glass">
     <div id="invite" class="invite hidden"><small>You are invited</small><h2 id="invtitle"></h2><div class="hint" id="invwhen"></div><div class="big" id="invcount"></div><div class="hint" id="invinfo"></div><button class="ghost" id="invcal" style="margin-top:.5rem">Add to calendar</button></div>
-    <img class="brand-logo" src="/logo.svg" width="76" height="76" alt="Watchify logo">
+    <div class="home-brand"><img class="brand-logo" src="/logo.svg" width="76" height="76" alt=""><span>Watchify<small>WATCH TOGETHER</small></span></div>
     <span class="v2-eyebrow">YOUR VIRTUAL CINEMA</span><h1>Movie nights.<br><span class="v2-gradient">Without distance.</span></h1>
     <p>Movies are better together. Create a room, invite your friends, and enjoy every moment in sync.</p>
     <label for="name">Your name</label>
@@ -312,7 +324,7 @@ aside{border-radius:26px;display:flex;flex-direction:column;min-height:0;overflo
     <img class="room-logo" src="/logo.svg" width="29" height="29" alt="" aria-hidden="true">
     <b id="roomtitle">Watchify</b>
     <span class="code" id="roomcode"></span><span id="sync-status" role="status">Connecting</span>
-    <button class="ghost" id="invitebtn">Invite</button>
+    <button class="ghost" id="invitebtn">Invite</button><button class="ghost chat-toggle" id="chat-toggle" type="button" aria-controls="chat-sidebar" aria-expanded="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v12H9l-5 4z"/></svg><span id="chat-toggle-label">Hide chat</span></button>
     <span class="sp"></span>
     <button class="ghost" id="brbbtn">BRB</button>
     <button class="ghost hidden" id="recapbtn" aria-hidden="true" tabindex="-1">Recap</button>
@@ -325,7 +337,7 @@ aside{border-radius:26px;display:flex;flex-direction:column;min-height:0;overflo
   </header>
   <main>
     <div class="stage" id="stage">
-      <div class="empty" id="empty"><div><strong>Nothing playing yet</strong>Paste a YouTube, Vimeo or video link below, or upload a file.</div></div>
+      <div class="empty" id="empty"><div class="empty-content"><div class="empty-icon"><svg viewBox="0 0 48 48" aria-hidden="true"><rect x="6" y="10" width="36" height="28" rx="5"/><path d="m21 18 10 6-10 6z"/></svg></div><span class="empty-kicker">YOUR CINEMA IS READY</span><strong>Start the movie night.</strong><p>Add a video, upload a file or choose from Google Drive.</p><button type="button" class="ghost" id="empty-add">Add a video <span aria-hidden="true">→</span></button><div class="empty-sources"><span>YouTube</span><span>Google Drive</span><span>Vimeo</span><span>Video file</span></div></div></div>
       <div id="reactions" aria-hidden="true"></div>
       <div id="movie-chat-alerts" role="region" aria-label="Incoming chat previews"></div>
       <div id="waitpill" class="hidden" role="status"></div>
@@ -372,14 +384,14 @@ aside{border-radius:26px;display:flex;flex-direction:column;min-height:0;overflo
       <button class="ghost" id="queuebtn">Queue</button>
       <input id="file" type="file" accept="video/*" class="hidden">
     </div>
-    <div class="watch-options">
+    <div class="watch-options"><span class="watch-options-title">Viewing</span>
       <label><input id="auto-mini-player" type="checkbox" checked> Auto mini-player</label>
       <button class="ghost" id="open-mini-player" type="button">Mini-player</button>
       <button class="ghost" id="enable-chat-alerts" type="button" aria-pressed="false">Enable chat alerts</button>
-      <p class="hint">Auto mini-player works where your browser allows it. Otherwise, open Mini-player before switching apps. Chat alerts require notification permission and an open party.</p>
+      <details class="watch-help"><summary>Help</summary><p class="hint">Auto mini-player works where your browser allows it. Otherwise, open Mini-player before switching apps. Chat alerts require notification permission and an open party.</p></details>
     </div>
   </main>
-  <aside class="glass">
+  <aside class="glass" id="chat-sidebar"><div id="chat-resize" role="separator" aria-label="Chat panel width" aria-orientation="vertical" aria-valuemin="260" aria-valuemax="520" aria-valuenow="350" tabindex="0"></div>
     <div id="users"></div>
     <div class="v2-chat-heading">Live chat <button type="button" class="ghost" id="chat-privacy" aria-pressed="false">Hide alert text</button></div><div id="msgs" role="log" aria-live="polite"></div>
     <div id="typing"></div>
@@ -1247,6 +1259,15 @@ socket.on('typing', (d) => { if (d && typeof d.tid === 'string') setTyping(d.tid
 
 // unread badge: shows when the chat is scrolled out of view (mobile) or the tab is in the background
 let unread = 0, asideVisible = true;
+function setChatCollapsed(collapsed) {
+  $('room').classList.toggle('chat-collapsed', collapsed);
+  $('chat-toggle').setAttribute('aria-expanded', String(!collapsed));
+  $('chat-toggle-label').textContent = collapsed ? 'Show chat' : 'Hide chat';
+  asideVisible = !collapsed && $('chat-sidebar').getBoundingClientRect().top < window.innerHeight;
+  if (asideVisible) clearUnread(); else paintUnread();
+}
+$('chat-toggle').onclick = () => setChatCollapsed(!$('room').classList.contains('chat-collapsed'));
+$('empty-add').onclick = () => { if (!canControl()) return toast('Only the host or remote holder can add a video.'); $('url').focus(); $('url').scrollIntoView({block:'nearest'}); };
 const pageTitle = () => (roomInfo.name ? roomInfo.name + ' · Watchify' : 'Watchify');
 function paintUnread() {
   document.title = unread ? `(${unread}) ${pageTitle()}` : pageTitle();
@@ -1256,7 +1277,7 @@ function paintUnread() {
 const noteUnread = () => { if (asideVisible && !document.hidden && !fauxFs && !fsEl()) return; unread++; paintUnread(); };
 const clearUnread = () => { if (document.hidden || !asideVisible || fauxFs || fsEl()) return; unread = 0; paintUnread(); };
 if ('IntersectionObserver' in window) new IntersectionObserver((es) => { asideVisible = es[es.length - 1].isIntersecting; if (asideVisible) clearUnread(); else paintUnread(); }, { threshold: 0.4 }).observe(document.querySelector('aside'));
-$('unread').onclick = () => document.querySelector('aside').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth', block: 'end' });
+$('unread').onclick = () => { setChatCollapsed(false); document.querySelector('aside').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth', block: 'end' }); };
 
 // quick reactions
 const rxIco = {
@@ -1350,7 +1371,7 @@ const serverNow = () => Date.now() + clockOffset;
 
 // ---- room vibes ----
 const VIBES = {
-  cinema: { v1: '#1c2a4a', v2: '#2a1640', a: '#0a84ff', tint: '10,132,255', mix: 0, pow: .5 },
+  cinema: { v1: '#261a44', v2: '#151d36', a: '#8659ee', tint: '134,89,238', mix: 0, pow: .5 },
   cozy: { v1: '#4a2a12', v2: '#3a1620', a: '#ff9f0a', tint: '255,159,10', mix: .35, pow: .45 },
   date: { v1: '#4a1230', v2: '#2a1046', a: '#ff375f', tint: '255,55,95', mix: .4, pow: .5 },
   party: { v1: '#3a1068', v2: '#073c52', a: '#bf5af2', tint: '191,90,242', mix: .25, pow: .7 },
@@ -1534,6 +1555,7 @@ $('menumodal').onclick = (e) => { if (e.target === $('menumodal') || e.target.cl
 document.addEventListener('visibilitychange', () => { if (document.hidden) return; clearUnread(); if (joined && socket.connected) socket.emit('resync'); });
 
 async function openIncomingChat() {
+  setChatCollapsed(false);
   if (fauxFs) setFauxFs(false);
   if (fsEl()) {
     try { await (document.exitFullscreen || document.webkitExitFullscreen).call(document); } catch {}
