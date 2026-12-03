@@ -74,7 +74,7 @@ app.use((req, res, next) => {
   res.set({
     'X-Content-Type-Options': 'nosniff', 'X-Frame-Options': 'DENY',
     'Referrer-Policy': 'strict-origin-when-cross-origin',
-    'Permissions-Policy': 'camera=(), microphone=(), geolocation=(), fullscreen=(self), picture-in-picture=(self)',
+    'Permissions-Policy': 'camera=(self), microphone=(self), geolocation=(), fullscreen=(self), picture-in-picture=(self)',
     'Content-Security-Policy': [
       "default-src 'self'", "base-uri 'self'", "object-src 'none'", "frame-ancestors 'none'",
       "script-src 'self' 'unsafe-inline' https://www.youtube.com https://s.ytimg.com https://player.vimeo.com https://cdn.jsdelivr.net",
@@ -615,7 +615,7 @@ const validResume = (r, id, token) => typeof token === 'string' && /^[a-f0-9]{64
   crypto.timingSafeEqual(Buffer.from(token, 'hex'), Buffer.from(resumeToken(r, id), 'hex'));
 const newId = () => crypto.randomBytes(6).toString('hex');
 // Sliding-window rate limit per socket. Repeated violations earn a short mute (flood protection).
-const LIMITS = { chat: [6, 8000], reaction: [8, 4000], typing: [12, 6000], suggest: [4, 30000], buffering: [10, 10000], note: [5, 20000], brb: [6, 20000] };
+const LIMITS = { signaling:[100,10000], chatActions:[12,10000], friend:[4,30000], chat: [6, 8000], reaction: [8, 4000], typing: [12, 6000], suggest: [4, 30000], buffering: [10, 10000], note: [5, 20000], brb: [6, 20000] };
 function limited(socket, kind) {
   const [max, win] = LIMITS[kind], now = Date.now(), d = socket.data, quiet = kind === 'typing' || kind === 'buffering';
   if (d.mutedUntil > now) { if (!quiet) deny(socket, 'You are muted for a moment because you sent too much too fast.'); return true; }
@@ -748,7 +748,7 @@ function giveRemote(r, id, ms) {
 }
 const notesFor = (r, cid) => r.notes.map((n) => ({ id: n.id, t: n.t, by: n.by, text: n.text, mine: n.byId === cid }));
 function sendNotes(r) { for (const m of r.members.values()) { const s = io.sockets.sockets.get(m.socketId); if (s) s.emit('notes', notesFor(r, m.id)); } }
-const keepAlive = (r) => !!r.schedule && r.schedule.at + 3 * 3600000 > Date.now(); // scheduled rooms survive being empty until a few hours after start
+const keepAlive = (r) => (ROOM_STATE_FILE && r.recoveredUntil > Date.now()) || (!!r.schedule && r.schedule.at + 3 * 3600000 > Date.now()); // scheduled rooms survive being empty until a few hours after start
 function recapOf(r) {
   const st = r.stats;
   return { friends: st.ids.size, names: [...st.ids.values()].slice(0, 8), secs: st.secs, reacts: st.reacts,
@@ -789,6 +789,71 @@ function scheduleHost(r) {
 function memberSocket(r, id) { const m = [...r.members.values()].find((x) => x.id === id); return m && io.sockets.sockets.get(m.socketId); }
 function checkReady(r) { if (r.readyCheck) io.to(r.code).emit('ready-status', { ready: [...r.readyCheck.ready], total: r.members.size }); }
 
+
+// Optional on-disk room snapshots: set ROOM_STATE_FILE to enable.
+// Disk must survive deployments. Persist no Google OAuth tokens or uploaded media.
+const ROOM_STATE_FILE = process.env.ROOM_STATE_FILE || '';
+const roomStore = require(path.join(__dirname, 'room-store.js'));
+const ROOM_TTL = 2 * 3600000;
+function makeRoom(code, id) {
+  return { code, authSecret: crypto.randomBytes(32), mediaToken: crypto.randomBytes(32).toString('hex'), chatHistory: [], video: null, playing: false, time: 0, at: Date.now(), hostClientId: id,
+      members: new Map(), uploads: new Set(), subtitle: null, subtitleBytes: 0, uploadBytes: 0, activeUploads: new Set(), banned: new Set(), mode: 'everyone', remoteId: null, locked: false, password: '', readyCheck: null, countdownAt: null, hostTimer: null,
+      name: '', maxMembers: 0, chatMuted: false, queue: [], suggestions: [], seq: 0, autoPaused: false, buffering: new Map(), bufCooldown: new Map(), leaving: new Map(), fails: [],
+      brb: new Map(), brbPaused: false, vibe: 'cinema', schedule: null, remoteUntil: 0, remoteTimer: null, modeBefore: null,
+      notes: [], heat: {}, recapSeq: -1, stats: { secs: 0, reacts: 0, laugh: null, any: null, ids: new Map() } };
+}
+function serializableRoom(r) {
+  if (!r || !ROOM_STATE_FILE) return null;
+  // Streamable external media only. Drive OAuth sessions and upload files are never stored.
+  const v = r.video;
+  const safeVideo = v && (v.provider === 'youtube' || v.provider === 'vimeo' ||
+    (v.provider === 'html5' && /^https?:\/\//.test(v.url || ''))) ? v : null;
+  return {
+    code:r.code, hostClientId:r.hostClientId, authSecret:r.authSecret.toString('hex'),
+    password:r.password, locked:r.locked, mode:r.mode, name:r.name, maxMembers:r.maxMembers,
+    chatMuted:r.chatMuted, vibe:r.vibe, schedule:r.schedule, video:safeVideo,
+    playing:false, time:safeVideo ? Math.max(0, currentTime(r)) : 0,
+    seq:r.seq, ids:[...r.stats.ids].slice(-100), banned:[...r.banned].slice(-100),
+    chatHistory:r.chatHistory.slice(-150), updatedAt:Date.now()
+  };
+}
+function saveRooms() {
+  if (!ROOM_STATE_FILE) return;
+  try { roomStore.write(ROOM_STATE_FILE, Object.values(rooms).map(serializableRoom).filter(Boolean)); }
+  catch (error) { console.error('Could not save room state:', error.message); }
+}
+function recoverRooms() {
+  if (!ROOM_STATE_FILE) return;
+  for (const state of roomStore.read(ROOM_STATE_FILE)) {
+    try {
+      if (!/^[A-Z0-9]{5,12}$/.test(state.code) || !validId(state.hostClientId) ||
+          !/^[a-f0-9]{64}$/.test(state.authSecret) || Date.now()-state.updatedAt>ROOM_TTL) continue;
+      const r=makeRoom(state.code,state.hostClientId);
+      r.authSecret=Buffer.from(state.authSecret,'hex');
+      r.locked=state.locked===true && /^[a-f0-9]{64}$/.test(state.password || '');
+      r.password=r.locked ? state.password : '';
+      r.mode=['everyone','host','ask'].includes(state.mode)?state.mode:'host';
+      r.name=String(state.name||'').slice(0,40);
+      r.maxMembers=Number.isInteger(state.maxMembers)?state.maxMembers:0;
+      r.chatMuted=!!state.chatMuted;
+      r.vibe=['cinema','cozy','date','party'].includes(state.vibe)?state.vibe:'cinema';
+      r.schedule=state.schedule && typeof state.schedule.at==='number'?state.schedule:null;
+      r.stats.ids=new Map(Array.isArray(state.ids)?state.ids.filter(x=>Array.isArray(x)&&validId(x[0])).slice(-100):[]);
+      r.banned=new Set(Array.isArray(state.banned)?state.banned.filter(validId).slice(-100):[]);
+      r.chatHistory=Array.isArray(state.chatHistory)?state.chatHistory.slice(-150).filter(x=>x && typeof x.msg==='string' && typeof x.id==='string'):[];
+      if (state.video && (state.video.provider==='youtube'||state.video.provider==='vimeo'||
+          (state.video.provider==='html5'&&/^https?:\/\//.test(state.video.url||'')))) {
+        const video=cleanVideo(state.video,r);
+        if(video && !video.error){r.video=video;r.time=Number.isFinite(state.time)?Math.max(0,state.time):0;r.seq=Number.isInteger(state.seq)?state.seq:1;}
+      }
+      r.recoveredUntil=Date.now()+ROOM_TTL;
+      rooms[r.code]=r;
+    }catch(error){console.error('Skipping invalid saved room:',error.message);}
+  }
+}
+
+recoverRooms();
+if (ROOM_STATE_FILE) setInterval(saveRooms,15000).unref?.();
 io.on('connection', (socket) => {
   let room = null, burst = [];
   // Hard flood cap: far above normal use, only trips on scripted abuse.
@@ -815,11 +880,7 @@ io.on('connection', (socket) => {
     if (code.length < 5 || !validId(id) || typeof payload.create !== 'boolean') return socket.emit('join-error', 'Invalid room or browser ID.');
     if (!rooms[code] && !payload.create) return socket.emit('join-error', 'Room not found. Check the code, or create a new room.');
     if (!rooms[code] && Object.keys(rooms).length >= MAX_ROOMS) return socket.emit('join-error', 'The server is busy. Please try again later.');
-    const r = rooms[code] || (rooms[code] = { code, authSecret: crypto.randomBytes(32), mediaToken: crypto.randomBytes(32).toString('hex'), chatHistory: [], video: null, playing: false, time: 0, at: Date.now(), hostClientId: id,
-      members: new Map(), uploads: new Set(), subtitle: null, subtitleBytes: 0, uploadBytes: 0, activeUploads: new Set(), banned: new Set(), mode: 'everyone', remoteId: null, locked: false, password: '', readyCheck: null, countdownAt: null, hostTimer: null,
-      name: '', maxMembers: 0, chatMuted: false, queue: [], suggestions: [], seq: 0, autoPaused: false, buffering: new Map(), bufCooldown: new Map(), leaving: new Map(), fails: [],
-      brb: new Map(), brbPaused: false, vibe: 'cinema', schedule: null, remoteUntil: 0, remoteTimer: null, modeBefore: null,
-      notes: [], heat: {}, recapSeq: -1, stats: { secs: 0, reacts: 0, laugh: null, any: null, ids: new Map() } });
+    const r = rooms[code] || (rooms[code] = makeRoom(code, id));
     if (r.stats.ids.has(id) && !validResume(r, id, payload.resumeToken))
       return socket.emit('join-error', 'This browser session could not be verified. Use your original browser or clear site data to join as a new guest.');
     if (r.banned.has(id)) return socket.emit('join-error', 'You were removed from this room.');
@@ -842,6 +903,7 @@ io.on('connection', (socket) => {
     socket.join(code);
     r.members.set(socket.id, { socketId: socket.id, id, name: socket.data.name, at: Date.now() });
     if (id === r.hostClientId) clearHostTimer(r);
+    if (ROOM_STATE_FILE) r.recoveredUntil=Date.now()+ROOM_TTL;
     socket.emit('joined', { code, resumeToken: resumeToken(r, id) });
     r.stats.ids.set(id, socket.data.name);
     socket.emit('state', snapshot(r));
@@ -849,6 +911,7 @@ io.on('connection', (socket) => {
     socket.emit('subtitle', r.subtitle ? { url: mediaUrl(r, r.subtitle) } : null);
     socket.emit('heat', r.heat); socket.emit('notes', notesFor(r, id)); socket.emit('brb', brbNames(r));
     if (r.autoPaused) socket.emit('waiting', bufferingNames(r));
+    socket.emit('call-members', [...(r.callMembers || new Map())].map(([id,info])=>({id,...info})));
     if (!back) announce(r, `${socket.data.name} joined`);
     broadcast(r); checkReady(r);
   });
@@ -1052,6 +1115,78 @@ io.on('connection', (socket) => {
   });
 
   // BRB: pauses everyone; the video only resumes once everyone who stepped away is back.
+  // Chat mutations are scoped to the authenticated room member, never a client-supplied name.
+  socket.on('chat-edit', data => {
+    if (!room || !data || typeof data !== 'object' || limited(socket,'chatActions')) return;
+    const r=rooms[room], msg=r.chatHistory.find(m=>m.id===data.id);
+    if (!msg || msg.author!==socket.data.clientId || Date.now()-msg.at>15*60000 ||
+        typeof data.text!=='string') return;
+    const text=data.text.trim().slice(0,500); if(!text) return;
+    msg.msg=text; msg.edited=true;
+    io.to(room).emit('chat-updated',{id:msg.id,msg:text,edited:true});
+  });
+  socket.on('chat-delete', data => {
+    if (!room || !data || typeof data!=='object' || limited(socket,'chatActions')) return;
+    const r=rooms[room], msg=r.chatHistory.find(m=>m.id===data.id);
+    if(!msg || (msg.author!==socket.data.clientId && r.hostClientId!==socket.data.clientId)) return;
+    msg.msg='Message deleted';msg.deleted=true;msg.reactions={};
+    io.to(room).emit('chat-updated',{id:msg.id,msg:msg.msg,deleted:true,reactions:{}});
+  });
+  socket.on('chat-react', data => {
+    if(!room || !data || typeof data!=='object'||limited(socket,'chatActions'))return;
+    const r=rooms[room], msg=r.chatHistory.find(m=>m.id===data.id);
+    if(!msg || msg.deleted || !['👍','❤️','😂','😮','🎉'].includes(data.emoji))return;
+    msg.reactions ||= {};
+    const ids=new Set(msg.reactions[data.emoji]||[]);
+    ids.has(socket.data.clientId)?ids.delete(socket.data.clientId):ids.add(socket.data.clientId);
+    if(ids.size)msg.reactions[data.emoji]=[...ids];else delete msg.reactions[data.emoji];
+    io.to(room).emit('chat-updated',{id:msg.id,reactions:Object.fromEntries(Object.entries(msg.reactions).map(([k,v])=>[k,v.length]))});
+  });
+  socket.on('chat-seen', at => {
+    if (!room || !Number.isFinite(at)) return;
+    const last=socket.data.seenAt||0;
+    if(Date.now()-last<3000)return;
+    socket.data.seenAt=Date.now();
+    socket.to(room).emit('chat-read',{by:socket.data.name,id:socket.data.clientId,at:Math.min(Date.now(),at)});
+  });
+  // WebRTC signaling only for confirmed, actively participating room members.
+  socket.on('call-state', data => {
+    if(!room || !data || typeof data!=='object')return;
+    const r=rooms[room];r.callMembers ||= new Map();
+    if(data.active===true){
+      if(!r.callMembers.has(socket.data.clientId) && r.callMembers.size>=6) return deny(socket,'Voice/video call is limited to 6 people.');
+      r.callMembers.set(socket.data.clientId,{name:socket.data.name,video:data.video===true});
+    } else r.callMembers.delete(socket.data.clientId);
+    io.to(room).emit('call-members',[...r.callMembers].map(([id,v])=>({id,...v})));
+    if(data.active!==true)socket.to(room).emit('call-member-left',{id:socket.data.clientId});
+  });
+  socket.on('rtc-signal', data => {
+    if(!room || !data || typeof data!=='object' || limited(socket,'signaling'))return;
+    const r=rooms[room], target=memberSocket(r,data.to);
+    if(!r.callMembers?.has(socket.data.clientId) || !r.callMembers.has(data.to) || !target)return;
+    const payload={from:socket.data.clientId};
+    if(data.description && ['offer','answer'].includes(data.description.type) &&
+        typeof data.description.sdp==='string' && data.description.sdp.length<50000)
+      payload.description={type:data.description.type,sdp:data.description.sdp};
+    else if(data.candidate && typeof data.candidate.candidate==='string' &&
+        data.candidate.candidate.length<2200)
+      payload.candidate={candidate:data.candidate.candidate,sdpMid:data.candidate.sdpMid,
+        sdpMLineIndex:data.candidate.sdpMLineIndex};
+    else return;
+    target.emit('rtc-signal',payload);
+  });
+  // Room-local friend requests; clients accept before saving a contact locally.
+  socket.on('friend-request', targetId => {
+    if(!room || !validId(targetId) || limited(socket,'friend'))return;
+    const r=rooms[room], target=memberSocket(r,targetId);
+    if(!target || targetId===socket.data.clientId)return;
+    target.emit('friend-request',{from:socket.data.clientId,name:socket.data.name});
+  });
+  socket.on('friend-response', data => {
+    if(!room || !data || !validId(data.to) || typeof data.accept!=='boolean'||limited(socket,'friend'))return;
+    const target=memberSocket(rooms[room],data.to);
+    if(target)target.emit('friend-response',{from:socket.data.clientId,name:socket.data.name,accept:data.accept});
+  });
   socket.on('brb', (on) => {
     if (!room || typeof on !== 'boolean') return;
     const r = rooms[room], id = socket.data.clientId;
@@ -1103,7 +1238,7 @@ io.on('connection', (socket) => {
 
   socket.on('end-party', () => {
     const r = room && rooms[room];
-    if (r && host(socket, r)) destroyRoom(r, 'The host ended this watch party.');
+    if (r && host(socket, r)) { destroyRoom(r, 'The host ended this watch party.'); saveRooms(); }
   });
 
   socket.on('disconnect', async () => {
@@ -1111,6 +1246,7 @@ io.on('connection', (socket) => {
     const r = rooms[room]; if (!r) return;
     r.members.delete(socket.id);
     const cid = socket.data.clientId;
+    if (r.callMembers?.delete(cid)) io.to(room).emit('call-member-left', {id:cid});
     if (r.remoteId === cid) endRemote(r);
     if (r.brb.has(cid)) endBrb(r, cid, null);
     if (r.buffering.has(cid)) { clearTimeout(r.buffering.get(cid)); r.buffering.delete(cid); bufferSync(r); }
@@ -1128,6 +1264,7 @@ server.listen(PORT, () => console.log(`Watch Party running at http://localhost:$
 let shuttingDown = false;
 function shutdown() {
   if (shuttingDown) return;
+  saveRooms();
   shuttingDown = true;
   for (const room of Object.values(rooms)) destroyRoom(room, 'The server is shutting down.');
   server.close(() => process.exit(0));
