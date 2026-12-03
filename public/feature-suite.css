@@ -19,3 +19,140 @@
 .chat-edited,.chat-receipt{font-size:.63rem;color:#b2a5c6}
 .chat-deleted{opacity:.65}
 @media(max-width:860px){.feature-grid{grid-template-columns:1fr}.feature-panel{max-height:none}}
+
+/* Compact, readable chat bubbles. Action controls live behind the three-dot menu. */
+#msgs .m:not(.sys){
+  display:flex;
+  flex-direction:column;
+  position:relative;
+  align-self:flex-start;
+  box-sizing:border-box;
+  width:fit-content;
+  min-width:0;
+  max-width:min(83%, 370px);
+  padding:9px 12px 7px;
+  gap:3px;
+  border:1px solid rgba(206,184,245,.12);
+  border-radius:16px 16px 16px 5px;
+  background:#292438;
+  box-shadow:0 3px 10px rgba(0,0,0,.12);
+  overflow:visible;
+}
+#msgs .m.mine:not(.sys){
+  align-self:flex-end;
+  border-radius:16px 16px 5px 16px;
+  background:linear-gradient(145deg,#504073,#423354);
+  border-color:rgba(205,169,255,.22);
+}
+#msgs .m:not(.sys)>b{
+  font-size:.72rem;
+  font-weight:650;
+  line-height:1.3;
+  color:#c7b0ed;
+}
+#msgs .m.mine:not(.sys)>b{color:#dfc9ff}
+#msgs .m:not(.sys) .v2-message{
+  font-size:.88rem;
+  line-height:1.43;
+  font-weight:400;
+  color:#f6f2ff;
+  white-space:pre-wrap;
+  overflow-wrap:anywhere;
+}
+#msgs .m:not(.sys) .v2-message-meta{
+  display:flex;
+  flex-wrap:nowrap;
+  align-items:center;
+  justify-content:flex-end;
+  gap:4px;
+  margin-top:1px;
+  font-size:.65rem;
+  min-height:27px;
+  color:#bdb2cd;
+}
+#msgs .m.mine:not(.sys) .v2-message-meta{color:#d6c7e9}
+#msgs .m .chat-more{
+  display:inline-grid;
+  place-items:center;
+  align-self:center;
+  flex:none;
+  width:28px;
+  height:27px;
+  min-height:27px!important;
+  padding:0!important;
+  line-height:1;
+  font-size:1.15rem;
+  font-weight:700;
+  color:#d5c6ec;
+  background:transparent;
+  border:0;
+  border-radius:7px;
+  cursor:pointer;
+}
+#msgs .m .chat-more:hover,
+#msgs .m .chat-more:focus-visible,
+#msgs .m .chat-more[aria-expanded="true"]{
+  background:rgba(255,255,255,.14);
+  color:#fff;
+}
+#msgs .m .chat-actions{
+  display:none;
+  position:absolute;
+  z-index:12;
+  top:calc(100% + 5px);
+  left:0;
+  width:max-content;
+  max-width:min(258px,calc(100vw - 42px));
+  flex-wrap:wrap;
+  align-items:center;
+  gap:5px;
+  padding:8px;
+  background:#211b32;
+  border:1px solid rgba(197,165,248,.3);
+  border-radius:13px;
+  box-shadow:0 14px 36px rgba(0,0,0,.45);
+}
+#msgs .m.mine .chat-actions{left:auto;right:0}
+#msgs .m .chat-actions.is-open{display:flex}
+#msgs .m .chat-actions button{
+  flex:none;
+  min-height:32px!important;
+  border:1px solid rgba(255,255,255,.09);
+  border-radius:9px;
+  padding:5px 9px;
+  background:#352b4a;
+  color:#efe7ff;
+  font-size:.74rem;
+  line-height:1.3;
+  cursor:pointer;
+}
+#msgs .m .chat-actions button:hover,
+#msgs .m .chat-actions button:focus-visible{background:#4b396b}
+#msgs .m .chat-actions .chat-emoji-action{
+  width:34px;
+  padding:4px;
+  font-size:1rem;
+}
+#msgs .m .chat-reaction-counts{
+  font-size:.7rem;
+  line-height:1.3;
+  color:#d8bbfb;
+}
+#msgs .m .chat-reaction-counts:empty{display:none}
+#msgs .m .chat-edited,
+#msgs .m .chat-receipt{
+  font-size:.63rem;
+  font-weight:400;
+  color:#bcb1ce;
+}
+#msgs .m.chat-deleted .v2-message{
+  font-style:italic;
+  opacity:.75;
+}
+@media(max-width:860px){
+  #room #chat-sidebar #msgs{
+    gap:10px;
+    padding:14px 15px 68px;
+  }
+  #msgs .m:not(.sys){max-width:84%;padding:9px 11px 7px}
+}

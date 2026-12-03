@@ -254,20 +254,70 @@ setInterval(()=>{
  }catch{}
 },300);
 
-/* Chat actions: edit own messages, delete own/host, emoji reactions and read receipts. */
+/* Compact message bubbles. Secondary actions open only on an explicit tap. */
+function closeMessageActions(except=null) {
+ for(const menu of byId('msgs')?.querySelectorAll('.chat-actions.is-open')||[]) {
+   if(menu===except)continue;
+   menu.classList.remove('is-open');
+   menu.closest('.m')?.querySelector('.chat-more')?.setAttribute('aria-expanded','false');
+ }
+}
 function enrichMessage(el){
  if(el.dataset.enhanced||!el.dataset.messageId)return;
- el.dataset.enhanced='1';const id=el.dataset.messageId,mine=el.dataset.mine==='true';
- const actions=document.createElement('div');actions.className='chat-actions';
- if(mine)actions.append(button('Edit',()=>{
+ el.dataset.enhanced='1';
+ const id=el.dataset.messageId,mine=el.dataset.mine==='true';
+ const meta=el.querySelector('.v2-message-meta');
+ const actions=document.createElement('div');
+ actions.className='chat-actions';
+ actions.id='chat-actions-'+id;
+ actions.setAttribute('role','group');
+ actions.setAttribute('aria-label','Message actions');
+ // Reuse the existing Reply control so its working handler is preserved.
+ const reply=meta?.querySelector('button');
+ if(reply)actions.append(reply);
+ if(mine && Date.now()-Number(el.dataset.at||0)<15*60*1000)actions.append(button('Edit',()=>{
    const text=el.querySelector('.v2-message')?.textContent||'';
-   const next=prompt('Edit message',text);if(next!==null&&next.trim())socket.emit('chat-edit',{id,text:next});
+   const next=prompt('Edit message',text);
+   if(next!==null&&next.trim())socket.emit('chat-edit',{id,text:next});
  }));
- if(mine||isHost())actions.append(button('Delete',()=>{if(confirm('Delete this message?'))socket.emit('chat-delete',{id});}));
- for(const emoji of ['👍','❤️','😂','😮','🎉'])actions.append(button(emoji,()=>socket.emit('chat-react',{id,emoji})));
- const reactions=document.createElement('div');reactions.className='chat-reaction-counts';reactions.dataset.for=id;
+ if(mine||isHost())actions.append(button('Delete',()=>{
+   if(confirm('Delete this message?'))socket.emit('chat-delete',{id});
+ }));
+ for(const emoji of ['👍','❤️','😂','😮','🎉']){
+   const react=button(emoji,()=>socket.emit('chat-react',{id,emoji}));
+   react.classList.add('chat-emoji-action');
+   react.setAttribute('aria-label','React with '+emoji);
+   actions.append(react);
+ }
+ if(meta){
+   const more=button('⋯',()=>{
+     const shouldOpen=!actions.classList.contains('is-open');
+     closeMessageActions();
+     actions.classList.toggle('is-open',shouldOpen);
+     more.setAttribute('aria-expanded',String(shouldOpen));
+     if(shouldOpen)actions.scrollIntoView?.({block:'nearest'});
+   });
+   more.className='chat-more';
+   more.title='Message options';
+   more.setAttribute('aria-label','Message options');
+   more.setAttribute('aria-controls',actions.id);
+   more.setAttribute('aria-expanded','false');
+   meta.append(more);
+ }
+ actions.addEventListener('click',e=>{
+   if(e.target.closest('button'))closeMessageActions();
+ });
+ const reactions=document.createElement('div');
+ reactions.className='chat-reaction-counts';
+ reactions.dataset.for=id;
  el.append(actions,reactions);
 }
+document.addEventListener('click',e=>{
+ if(!e.target.closest?.('.chat-more') && !e.target.closest?.('.chat-actions'))closeMessageActions();
+});
+document.addEventListener('keydown',e=>{
+ if(e.key==='Escape')closeMessageActions();
+});
 function scanMessages(){for(const el of byId('msgs')?.querySelectorAll('[data-message-id]')||[])enrichMessage(el);}
 new MutationObserver(scanMessages).observe(byId('msgs'),{childList:true,subtree:false});
 socket.on('chat-updated',data=>{
@@ -275,7 +325,11 @@ socket.on('chat-updated',data=>{
  if(!el)return;
  if(typeof data.msg==='string'){const span=el.querySelector('.v2-message');if(span)span.textContent=data.msg;}
  if(data.edited){let label=el.querySelector('.chat-edited');if(!label){label=document.createElement('small');label.className='chat-edited';el.append(label);}label.textContent='Edited';}
- if(data.deleted){el.classList.add('chat-deleted');el.querySelector('.chat-actions')?.remove();}
+ if(data.deleted){
+   el.classList.add('chat-deleted');
+   el.querySelector('.chat-actions')?.remove();
+   el.querySelector('.chat-more')?.remove();
+ }
  if(data.reactions){const node=el.querySelector('.chat-reaction-counts');if(node)node.textContent=Object.entries(data.reactions).map(([k,v])=>k+' '+v).join('  ');}
 });
 let lastRead=0;
