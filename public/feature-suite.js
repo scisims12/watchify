@@ -121,7 +121,12 @@ setInterval(()=>{
    ICE servers can be configured through /rtc-config; STUN-only networks may fail. */
 const peers=new Map(),pending=new Map();let localStream=null,videoEnabled=false,micMuted=false,callActive=false;
 let rtcConfig={iceServers:[{urls:'stun:stun.l.google.com:19302'}]};
-fetch('/rtc-config').then(r=>r.ok?r.json():null).then(v=>{if(v&&Array.isArray(v.iceServers))rtcConfig=v;}).catch(()=>{});
+async function fetchRtcConfig(){
+ try {
+   const response=await fetch('/rtc-config',{headers:{'X-Room-Code':code,'X-Socket-ID':socket.id},cache:'no-store'});
+   if(response.ok){const config=await response.json();if(Array.isArray(config.iceServers))rtcConfig=config;}
+ }catch{}
+}
 const callStatus=message=>{if(byId('call-status'))byId('call-status').textContent=message;};
 const callRoot=byId('call-peers');
 function updateCallButtons(){
@@ -190,6 +195,7 @@ async function startCall(withVideo){
  if(!joined||!socket.connected)return toast('Join an active room first.');
  if(!navigator.mediaDevices?.getUserMedia||!window.RTCPeerConnection)return callStatus('This browser does not support secure WebRTC calling.');
  try{
+   await fetchRtcConfig();
    localStream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true},video:withVideo});
    videoEnabled=withVideo;micMuted=false;callActive=true;updateCallButtons();
    callStatus('Connected to room call · device permission granted');

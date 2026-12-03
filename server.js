@@ -794,7 +794,7 @@ function checkReady(r) { if (r.readyCheck) io.to(r.code).emit('ready-status', { 
 // Disk must survive deployments. Persist no Google OAuth tokens or uploaded media.
 const ROOM_STATE_FILE = process.env.ROOM_STATE_FILE || '';
 const roomStore = require(path.join(__dirname, 'room-store.js'));
-// Set TURN_URL, TURN_USERNAME and TURN_CREDENTIAL for networks that require relay.
+// Configure TURN_URL and TURN_SECRET for short-lived coturn REST credentials.
 const ROOM_TTL = 2 * 3600000;
 function makeRoom(code, id) {
   return { code, authSecret: crypto.randomBytes(32), mediaToken: crypto.randomBytes(32).toString('hex'), chatHistory: [], video: null, playing: false, time: 0, at: Date.now(), hostClientId: id,
@@ -855,12 +855,21 @@ function recoverRooms() {
   }
 }
 
-app.get('/rtc-config', (_req,res) => {
+app.get('/rtc-config', (req,res) => {
+  const code=cleanCode(req.get('x-room-code'));
+  const sock=io.sockets.sockets.get(req.get('x-socket-id'));
+  const room=rooms[code];
+  if(!room || !sock || sock.data.roomCode!==code || !room.members.has(sock.id))
+    return res.status(403).json({error:'Join an active room before requesting call settings.'});
   const iceServers=[{urls:'stun:stun.l.google.com:19302'}];
-  const url=process.env.TURN_URL || '';
-  if(/^(turns?:)[^\s]+$/i.test(url) && process.env.TURN_USERNAME && process.env.TURN_CREDENTIAL)
-    iceServers.push({urls:url,username:process.env.TURN_USERNAME,credential:process.env.TURN_CREDENTIAL});
-  res.set('Cache-Control','no-store').json({iceServers});
+  const url=process.env.TURN_URL || '', secret=process.env.TURN_SECRET || '';
+  // coturn use-auth-secret: credentials expire in 30 minutes.
+  if(/^(turns?:)[^\s]+$/i.test(url) && secret) {
+    const username=Math.floor(Date.now()/1000+1800)+':'+sock.data.clientId.slice(0,12);
+    const credential=crypto.createHmac('sha1',secret).update(username).digest('base64');
+    iceServers.push({urls:url,username,credential});
+  }
+  res.set('Cache-Control','private, no-store').json({iceServers});
 });
 recoverRooms();
 if (ROOM_STATE_FILE) setInterval(saveRooms,15000).unref?.();
