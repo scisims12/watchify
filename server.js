@@ -591,7 +591,7 @@ setInterval(() => { for (const r of Object.values(rooms)) if (r.playing && r.vid
 setInterval(() => { for (const r of Object.values(rooms)) if (!r.members.size && !r.hostTimer && !keepAlive(r)) destroyRoom(r); }, 60000);
 setInterval(() => { const now = Date.now(); for (const [ip, hits] of inviteHits) if (hits.every((t) => now - t >= 60000)) inviteHits.delete(ip); }, 60000);
 const currentTime = (r) => (r.playing ? r.time + (Date.now() - r.at) / 1000 : r.time);
-const snapshot = (r) => ({ video: r.video, playing: r.playing, time: currentTime(r), seq: r.seq, serverAt: Date.now() });
+const snapshot = (r) => ({ video: r.video, playing: r.playing, time: currentTime(r), seq: r.seq, serverAt: Date.now(), rate: r.rate || 1 });
 const validId = (v) => typeof v === 'string' && /^[a-f0-9-]{32,64}$/i.test(v);
 const cleanCode = (v) => String(v || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12);
 const members = (r) => [...r.members.values()].sort((a, b) => a.at - b.at);
@@ -652,7 +652,7 @@ function setVideo(r, video, play) {
   r.driveToken = video.provider === 'drive' ? crypto.randomBytes(32).toString('hex') : null;
   r.audioTracks = null;
   r.video = video.provider === 'drive' ? { provider: 'html5', driveId: video.id, name: video.name || 'Google Drive video', url: `/drive/${video.id}?room=${r.code}&token=${r.driveToken}` } : video;
-  r.playing = !!play && !r.brb.size; r.brbPaused = !!play && r.brb.size > 0; r.time = 0; r.at = Date.now(); r.seq++;
+  r.playing = !!play && !r.brb.size; r.brbPaused = !!play && r.brb.size > 0; r.time = 0; r.at = Date.now(); r.rate=1; r.seq++;
   r.notes = []; r.heat = {};
   io.to(r.code).emit('state', snapshot(r)); io.to(r.code).emit('waiting', []);
   io.to(r.code).emit('heat', {}); sendNotes(r);
@@ -800,7 +800,7 @@ function makeRoom(code, id) {
       members: new Map(), uploads: new Set(), subtitle: null, subtitleBytes: 0, uploadBytes: 0, activeUploads: new Set(), banned: new Set(), mode: 'everyone', remoteId: null, locked: false, password: '', readyCheck: null, countdownAt: null, hostTimer: null,
       name: '', maxMembers: 0, chatMuted: false, queue: [], suggestions: [], seq: 0, autoPaused: false, buffering: new Map(), bufCooldown: new Map(), leaving: new Map(), fails: [],
       brb: new Map(), brbPaused: false, vibe: 'cinema', schedule: null, remoteUntil: 0, remoteTimer: null, modeBefore: null,
-      notes: [], heat: {}, recapSeq: -1, stats: { secs: 0, reacts: 0, laugh: null, any: null, ids: new Map() } };
+      notes: [], heat: {}, rate:1, recapSeq: -1, stats: { secs: 0, reacts: 0, laugh: null, any: null, ids: new Map() } };
 }
 function serializableRoom(r) {
   if (!r || !ROOM_STATE_FILE) return null;
@@ -813,7 +813,7 @@ function serializableRoom(r) {
     password:r.password, locked:r.locked, mode:r.mode, name:r.name, maxMembers:r.maxMembers,
     chatMuted:r.chatMuted, vibe:r.vibe, schedule:r.schedule, video:safeVideo,
     playing:false, time:safeVideo ? Math.max(0, currentTime(r)) : 0,
-    seq:r.seq, ids:[...r.stats.ids].slice(-100), banned:[...r.banned].slice(-100),
+    seq:r.seq, rate:r.rate || 1, ids:[...r.stats.ids].slice(-100), banned:[...r.banned].slice(-100),
     chatHistory:r.chatHistory.slice(-150), updatedAt:Date.now()
   };
 }
@@ -836,6 +836,7 @@ function recoverRooms() {
       r.name=String(state.name||'').slice(0,40);
       r.maxMembers=Number.isInteger(state.maxMembers)?state.maxMembers:0;
       r.chatMuted=!!state.chatMuted;
+      r.rate=[0.5,0.75,1,1.25,1.5,2].includes(state.rate)?state.rate:1;
       r.vibe=['cinema','cozy','date','party'].includes(state.vibe)?state.vibe:'cinema';
       r.schedule=state.schedule && typeof state.schedule.at==='number'?state.schedule:null;
       r.stats.ids=new Map(Array.isArray(state.ids)?state.ids.filter(x=>Array.isArray(x)&&validId(x[0])).slice(-100):[]);
@@ -907,7 +908,7 @@ io.on('connection', (socket) => {
     socket.emit('joined', { code, resumeToken: resumeToken(r, id) });
     r.stats.ids.set(id, socket.data.name);
     socket.emit('state', snapshot(r));
-    socket.emit('chat-history', r.chatHistory.map(({ author, ...m }) => ({ ...m, mine: author === id })));
+    socket.emit('chat-history', r.chatHistory.map(({ author, reactions, ...m }) => ({ ...m, mine: author === id, reactions: Object.fromEntries(Object.entries(reactions || {}).map(([k,v])=>[k,v.length])) })));
     socket.emit('subtitle', r.subtitle ? { url: mediaUrl(r, r.subtitle) } : null);
     socket.emit('heat', r.heat); socket.emit('notes', notesFor(r, id)); socket.emit('brb', brbNames(r));
     if (r.autoPaused) socket.emit('waiting', bufferingNames(r));
@@ -940,6 +941,10 @@ io.on('connection', (socket) => {
 
   // Resync is read-only: viewers may request the authoritative state, but never change it.
   socket.on('resync', () => room && socket.emit('state', snapshot(rooms[room])));
+  socket.on('set-playback-rate', rate => {
+    if(!room || !allowed(socket,rooms[room]) || ![0.5,0.75,1,1.25,1.5,2].includes(rate))return;
+    const r=rooms[room];r.rate=rate;io.to(room).emit('playback-rate',rate);
+  });
 
   socket.on('set-mode', (mode) => {
     if (!room || !host(socket, rooms[room])) return;

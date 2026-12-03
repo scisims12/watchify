@@ -388,8 +388,23 @@ aside{border-radius:26px;display:flex;flex-direction:column;min-height:0;overflo
       <label><input id="auto-mini-player" type="checkbox" checked> Auto mini-player</label>
       <button class="ghost" id="open-mini-player" type="button">Mini-player</button>
       <button class="ghost" id="enable-chat-alerts" type="button" aria-pressed="false">Enable chat alerts</button>
+      <button class="ghost" id="features-toggle" type="button" aria-expanded="false" aria-controls="feature-panel">More features</button>
       <details class="watch-help"><summary>Help</summary><p class="hint">Auto mini-player works where your browser allows it. Otherwise, open Mini-player before switching apps. Chat alerts require notification permission and an open party.</p></details>
     </div>
+  <section class="feature-panel glass hidden" id="feature-panel" aria-label="Watchify advanced features">
+    <div class="feature-panel-head"><h2>Watchify Together</h2><button class="ghost" id="features-close" type="button">Close</button></div>
+    <div class="feature-grid">
+      <section><h3>Voice &amp; video</h3><p class="hint">Opt in to a room call. Permissions are requested only when you join.</p>
+        <div class="feature-actions"><button id="call-audio" type="button">Join voice</button><button id="call-video" type="button" class="ghost">Join video</button><button id="call-leave" type="button" class="ghost hidden">Leave call</button><button id="call-mute" type="button" class="ghost hidden">Mute mic</button><button id="call-camera" type="button" class="ghost hidden">Camera off</button></div>
+        <label class="feature-check"><input type="checkbox" id="call-duck" checked> Reduce movie volume when someone speaks</label><div id="call-status" role="status" class="hint"></div><div id="call-peers"></div>
+      </section>
+      <section><h3>Player diagnostics</h3><div id="player-diagnostics" role="status" class="hint">Waiting for video...</div><div class="feature-actions"><button class="ghost" id="feature-resync" type="button">Resync now</button></div>
+        <label for="feature-quality">Video quality</label><select id="feature-quality" aria-label="Video quality"><option>Auto · provider controlled</option></select>
+      </section>
+      <section><h3>Recently watched</h3><p class="hint">Stored only on this device. Private links are not saved.</p><div id="watch-history"></div><button class="ghost" id="history-clear" type="button">Clear history</button></section>
+      <section><h3>Friends in this room</h3><p class="hint">Send a friend request to someone here. Contacts stay on this device.</p><div id="friend-members"></div><h4>Saved friends</h4><div id="friend-list"></div></section>
+    </div>
+  </section>
   </main>
   <aside class="glass" id="chat-sidebar"><div id="chat-resize" role="separator" aria-label="Chat panel width" aria-orientation="vertical" aria-valuemin="260" aria-valuemax="520" aria-valuenow="350" tabindex="0"></div>
     <div id="users"></div>
@@ -679,7 +694,7 @@ function mountHtml5(url) {
     play: () => el.play().catch(autoplayMsg), pause: () => el.pause(), destroy() { destroyed = true; clearInterval(syncTimer); stopAudio(); hls && hls.destroy(); el.remove(); },
     audioFix: canFix ? setAudioFix : null,
     selectAudioTrack: canFix ? (track) => { if (!Number.isSafeInteger(track) || track < 0 || track > 31 || track === selectedTrack) return; selectedTrack = track; if (fixEnabled) restartAudio(); else setAudioFix(true, false); } : null,
-    el, dur: () => el.duration || 0, vol: (v) => { currentVolume = v; el.volume = v; if (compatibleAudio) compatibleAudio.volume = v; },
+    el, qualities: () => hls?.levels?.map((level,i)=>({index:i,label:(level.height||'?')+'p'})) || [], setQuality: (i)=>{ if(hls)hls.currentLevel=i; }, dur: () => el.duration || 0, vol: (v) => { currentVolume = v; el.volume = v; if (compatibleAudio) compatibleAudio.volume = v; },
     mute: (m) => { currentMuted = m; el.muted = m || fixEnabled; if (compatibleAudio) compatibleAudio.muted = m; }, rate: (r) => (el.playbackRate = r),
     buffered: () => (el.duration && el.buffered.length ? el.buffered.end(el.buffered.length - 1) / el.duration : 0), buffering: () => buf,
     pip: () => (document.pictureInPictureElement ? document.exitPictureInPicture() : el.requestPictureInPicture()).catch(() => {}),
@@ -733,7 +748,7 @@ function mountVimeo(id) {
     return p.ready();
   });
   return { ready, time: () => t, playing: () => pl, seek: (x) => p && p.setCurrentTime(x),
-    play: () => p && p.play().catch(autoplayMsg), pause: () => p && p.pause(), destroy() { f.remove(); } };
+    play: () => p && p.play().catch(autoplayMsg), pause: () => p && p.pause(), rate: (r) => p && p.setPlaybackRate(r).catch(()=>{}), destroy() { f.remove(); } };
 }
 
 const mount = (v) => v.provider === 'youtube' ? mountYouTube(v.id) : v.provider === 'vimeo' ? mountVimeo(v.id) : mountHtml5(v.url);
@@ -787,6 +802,7 @@ async function apply(s) {
       if (Math.abs(player.time() - target) > 0.8) player.seek(target);
       if (s.playing && !player.playing()) await player.play();
       if (!s.playing && player.playing()) player.pause();
+      if (Number.isFinite(s.rate) && typeof player.rate === 'function') player.rate(s.rate);
     }
   } catch (error) {
     if (revision === applyRevision) {
@@ -1041,7 +1057,8 @@ $('bback').onclick = () => userSeek(cur.time() - 10);
 $('bfwd').onclick = () => userSeek(cur.time() + 10);
 $('bmute').onclick = () => { muted = !muted; if (!muted && vol === 0) vol = 0.6; applyAudio(); };
 $('vol').oninput = (e) => { vol = Number(e.target.value); muted = vol === 0; applyAudio(); };
-$('bspeed').onclick = () => { speedI = (speedI + 1) % speeds.length; cur.rate(speeds[speedI]); $('bspeed').textContent = speeds[speedI] + '×'; };
+$('bspeed').onclick = () => { if (!cur?.rate || !canControl()) return; speedI = (speedI + 1) % speeds.length; cur.rate(speeds[speedI]); $('bspeed').textContent = speeds[speedI] + '×'; socket.emit('set-playback-rate',speeds[speedI]); };
+socket.on('playback-rate', rate => { if (!speeds.includes(rate)) return; speedI = speeds.indexOf(rate); $('bspeed').textContent = rate + '×'; if (cur?.rate) cur.rate(rate); });
 $('audiotrack').onchange = (e) => { if (cur?.selectAudioTrack) { cur.selectAudioTrack(Number(e.target.value)); toast('Switching audio language…'); } };
 $('bpip').onclick = () => companion.miniPlayer();
 $('bcc').onclick = () => { updateSubtitles(); $('subtitlemodal').classList.remove('hidden'); };
@@ -1216,6 +1233,7 @@ $('cancel-reply').onclick = clearReply;
 function addMsg(m, history = false) {
   const d = document.createElement('div');
   d.className = 'm' + (m.system ? ' sys' : '');
+  if (m.id) { d.dataset.messageId = m.id; d.dataset.mine = String(!!m.mine); d.dataset.at = String(m.at || 0); }
   if (m.system) d.textContent = m.msg;
   else {
     d.classList.toggle('mine', !!m.mine);
@@ -1579,5 +1597,6 @@ socket.on('room-ended', () => companion.reset());
 socket.on('join-error', () => companion.reset());
 </script>
 <script src="/v2.js" defer></script>
+<script src="/feature-suite.js" defer></script>
 </body>
 </html>
