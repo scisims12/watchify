@@ -1,0 +1,165 @@
+/* Desktop-only Watchify control decluttering. Mobile layout remains unchanged. */
+.desktop-menu-holder{display:none}
+@media(min-width:861px){
+  #room > header #brbbtn,
+  #room > header #requestremote,
+  #room > header #settings,
+  #room > header #readylaunch,
+  #room > header #resync,
+  #room > header #recapbtn,
+  #room > header #endparty{display:none!important}
+  #room > header #menubtn{
+    display:inline-grid!important;
+    place-items:center;
+    width:40px;
+    height:40px;
+    min-height:40px;
+    padding:0;
+    border-radius:13px;
+    background:rgba(255,255,255,.08);
+    border:1px solid rgba(255,255,255,.08);
+  }
+  #room > header #menubtn svg{
+    width:19px;
+    height:19px;
+    fill:none;
+    stroke:currentColor;
+    stroke-width:1.9;
+    stroke-linecap:round;
+    stroke-linejoin:round;
+  }
+  #room > header #menubtn:hover{background:rgba(154,118,241,.22)}
+  #room > header{min-width:0}
+  #room > header #sync-status{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+  #room > main .src{display:flex;position:relative;align-items:center;gap:9px;overflow:visible}
+  #room > main .src > #url{flex:1 1 auto;min-width:100px}
+  #room > main .src > #load{flex:none;min-width:70px}
+  #room > main .watch-options{
+    justify-content:flex-end;
+    align-items:center;
+    gap:10px;
+    padding:4px 2px;
+  }
+  #room > main .watch-options>.watch-options-title{display:none}
+  #room > main .watch-options>#open-mini-player{min-height:37px;padding:7px 14px}
+  .desktop-menu-holder{
+    display:block;
+    position:relative;
+    flex:none;
+    min-width:0;
+  }
+  .desktop-menu-holder>button{
+    min-height:37px;
+    padding:8px 15px;
+    border-radius:13px;
+    font-size:.81rem;
+    font-weight:650;
+    white-space:nowrap;
+    border:1px solid rgba(198,166,255,.2);
+    background:rgba(64,48,91,.8);
+    color:#e8dcff;
+  }
+  .desktop-menu-holder>button:hover,
+  .desktop-menu-holder>button[aria-expanded=true]{
+    border-color:rgba(188,152,255,.55);
+    background:rgba(107,71,167,.55);
+  }
+  .desktop-control-pop{
+    display:flex;
+    flex-direction:column;
+    align-items:stretch;
+    gap:7px;
+    position:absolute;
+    z-index:30;
+    right:0;
+    bottom:calc(100% + 10px);
+    width:220px;
+    max-height:min(65vh,430px);
+    overflow-y:auto;
+    overscroll-behavior:contain;
+    border:1px solid rgba(186,151,245,.32);
+    border-radius:17px;
+    padding:9px;
+    background:#221b32;
+    box-shadow:0 18px 48px rgba(0,0,0,.6);
+    backdrop-filter:blur(20px);
+    -webkit-backdrop-filter:blur(20px);
+  }
+  .desktop-control-pop.hidden{display:none!important}
+  #room .desktop-control-pop>button{
+    display:block;
+    width:100%;
+    min-height:38px;
+    padding:9px 11px;
+    border-radius:11px;
+    font-size:.82rem;
+    text-align:left;
+    white-space:normal;
+    background:rgba(255,255,255,.055);
+    color:#f2ecfa;
+  }
+  #room .desktop-control-pop>button:hover{background:rgba(142,95,240,.28)}
+  #room .desktop-control-pop>button.hidden{display:none!important}
+  #room .desktop-tools-pop{width:275px}
+  #room .desktop-tools-pop>label{
+    display:flex;
+    flex-direction:row;
+    align-items:center;
+    gap:10px;
+    min-height:42px;
+    margin:0;
+    padding:10px 11px;
+    border-radius:11px;
+    background:rgba(255,255,255,.055);
+    font-size:.81rem;
+    cursor:pointer;
+  }
+  #room .desktop-tools-pop>label input{width:auto;margin:0;accent-color:#9e75f4}
+  #room .desktop-tools-pop>.watch-help{
+    width:100%;
+    margin:0;
+    padding:10px 11px;
+    background:rgba(255,255,255,.055);
+    border-radius:11px;
+    font-size:.81rem;
+  }
+  #room .desktop-tools-pop>.watch-help>.hint{
+    display:block;
+    padding-top:8px;
+    font-size:.72rem;
+    line-height:1.5;
+    white-space:normal;
+    margin:0;
+  }
+  #menumodal.overlay:not(.hidden){
+    align-items:flex-start;
+    justify-content:flex-end;
+    padding:94px 20px 20px;
+    background:rgba(7,5,17,.37);
+    backdrop-filter:blur(2px);
+  }
+  #menumodal .panel{
+    width:min(336px,calc(100vw - 40px));
+    max-height:calc(100dvh - 115px);
+    border-radius:19px;
+    padding:15px;
+    box-shadow:0 28px 65px rgba(0,0,0,.52);
+  }
+  #menumodal .panel h2{font-size:1.02rem;margin:0}
+  #menumodal .menugrid{grid-template-columns:1fr;gap:7px}
+  #menumodal .menugrid>button{
+    width:100%;
+    min-height:40px;
+    padding:9px 13px;
+    text-align:left;
+    border-radius:11px;
+    font-size:.83rem;
+    background:rgba(255,255,255,.055);
+  }
+  #menumodal .menugrid>button:not(.hidden):hover{background:rgba(142,95,240,.25)}
+  #menumodal .menugrid>button.desktop-menu-end:not(.hidden){
+    border:1px solid rgba(247,107,126,.31);
+    color:#ffacb8;
+    background:rgba(136,42,65,.22);
+  }
+}
