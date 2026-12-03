@@ -1,0 +1,95 @@
+/* Movie Night Invitation Card: fits existing Watchify invite dialog. */
+#invitemodal .invite-card-open{
+  display:block;
+  width:100%;
+  margin:11px 0 0;
+  min-height:44px;
+  padding:10px 14px;
+  border:1px solid rgba(191,157,255,.45);
+  border-radius:13px;
+  background:linear-gradient(120deg,rgba(121,81,218,.4),rgba(84,49,151,.18));
+  color:#f3eaff;
+  font-weight:700;
+  font-size:.85rem;
+  text-align:center;
+}
+#invitemodal .invite-card-open:hover,
+#invitemodal .invite-card-open[aria-expanded="true"]{
+  background:linear-gradient(120deg,rgba(144,89,245,.52),rgba(91,54,161,.34));
+}
+#invitemodal .invite-card-builder{
+  margin-top:14px;
+  padding:14px;
+  border:1px solid rgba(190,158,245,.20);
+  border-radius:18px;
+  background:rgba(12,9,26,.35);
+}
+#invitemodal .invite-card-builder.hidden{display:none!important}
+#invitemodal .invite-card-description{line-height:1.5;margin:0 0 12px;font-size:.8rem}
+#invitemodal .invite-card-fields{display:grid;grid-template-columns:1fr;gap:6px}
+#invitemodal .invite-card-fields label{font-size:.76rem;color:#c7b6e3;font-weight:600;margin:4px 0 0}
+#invitemodal .invite-card-fields input{
+  width:100%;min-width:0;
+  margin:0 0 5px;
+  padding:12px 13px;
+  min-height:43px;
+  color:#f5f0ff;
+  border:1px solid rgba(198,162,255,.23);
+  border-radius:12px;
+  background:#30273f;
+  color-scheme:dark;
+  font:inherit;
+}
+#invitemodal .invite-card-fields input:focus-visible{outline:2px solid #b991ff;outline-offset:1px}
+#invitemodal .invite-card-fields input:disabled{opacity:.7}
+#invitemodal #invite-card-schedule{
+  margin:2px 0 0;
+  min-height:39px;
+  padding:8px 12px;
+  font-size:.77rem;
+  background:rgba(109,79,172,.27);
+}
+#invitemodal .invite-card-preview{
+  width:100%;
+  display:flex;
+  justify-content:center;
+  padding:14px 2px 8px;
+}
+#invitemodal .invite-card-preview canvas{
+  display:block;
+  width:min(100%,290px);
+  height:auto;
+  aspect-ratio:4/5;
+  border-radius:13px;
+  border:1px solid rgba(194,151,255,.32);
+  box-shadow:0 14px 36px rgba(0,0,0,.37);
+}
+#invitemodal .invite-card-actions{
+  display:grid;
+  grid-template-columns:1fr 1fr;
+  gap:8px;
+}
+#invitemodal .invite-card-actions button{
+  min-width:0;
+  min-height:43px;
+  padding:9px;
+  font-size:.78rem;
+  border-radius:12px;
+}
+#invitemodal #invite-card-download{
+  grid-column:1/-1;
+  background:linear-gradient(110deg,#8655ec,#a365f7);
+}
+#invitemodal .invite-card-footnote{
+  margin:12px 0 3px;
+  line-height:1.5;
+  font-size:.72rem;
+  color:#ad9fbc;
+}
+#invitemodal #invite-card-status{min-height:1.2em;font-size:.75rem;margin:5px 0 0}
+@media(max-width:640px){
+  #invitemodal .panel{padding:1rem}
+  #invitemodal .invite-card-builder{padding:11px}
+  #invitemodal .invite-card-preview canvas{width:min(100%,260px)}
+  #invitemodal .invite-card-actions button{font-size:.75rem}
+}
