@@ -2,7 +2,7 @@ const {test}=require('node:test'),assert=require('node:assert/strict'),fs=requir
 test('turn config and protected friend requests are available',()=>{
  const server=fs.readFileSync('server.js','utf8');
  assert.match(server,/app.get\('\/rtc-config'/);
- assert.match(server,/TURN_CREDENTIAL/);
+ assert.match(server,/TURN_SECRET/);
  assert.match(server,/friendRequests\.delete\(key\)/);
  assert.match(server,/Date\.now\(\)>request\.expires/);
 });
