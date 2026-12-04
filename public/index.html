@@ -611,6 +611,37 @@ function mountHtml5(url) {
   let selectedTrack = 0, destroyed = false;
   let fixEnabled = false, holdingVideo = false, wantsPlayback = false, localInternal = false, holdSince = 0;
   const canFix = url.startsWith('/drive/');
+  let recovering = false, recoveryAttempts = 0, recoveryTimer, recoveryDeadline, lastProgress = Date.now(), lastPosition = 0;
+  let intendedPlay = false, roomRate = 1;
+  const ahead = () => { for (let i = 0; i < el.buffered.length; i++) if (el.buffered.start(i) <= el.currentTime + 0.05 && el.buffered.end(i) >= el.currentTime) return el.buffered.end(i) - el.currentTime; return 0; };
+  const targetBuffer = () => Math.min(Math.max(0, (el.duration || Infinity) - el.currentTime), navigator.connection?.saveData || /2g|3g/.test(navigator.connection?.effectiveType || '') ? 5 : 3);
+  const prebuffer = async (valid) => {
+    const until = Date.now() + 4500;
+    while (!destroyed && valid() && !el.error && Date.now() < until && (el.readyState < 3 || ahead() < targetBuffer())) await new Promise(r => setTimeout(r, 200));
+  };
+  function recover() {
+    if (!canFix || destroyed || recovering || !intendedPlay || recoveryAttempts >= 2 || el.ended || el.error?.code === 3 || el.error?.code === 4) return false;
+    recovering = true; recoveryAttempts++; const position = el.currentTime || lastPosition;
+    recoveryTimer = setTimeout(() => {
+      if (destroyed || !intendedPlay) { recovering = false; return; }
+      const restore = () => {
+        clearTimeout(recoveryDeadline);
+        if (destroyed) return;
+        try { el.currentTime = Math.min(position, Number.isFinite(el.duration) ? el.duration : position); } catch {}
+        if (intendedPlay) el.play().catch(autoplayMsg);
+        lastProgress = Date.now(); recovering = false;
+      };
+      el.addEventListener('loadedmetadata', restore, { once: true });
+      recoveryDeadline = setTimeout(() => { el.removeEventListener('loadedmetadata', restore); recovering = false; }, 15000);
+      el.load();
+    }, 1000 * recoveryAttempts);
+    return true;
+  }
+  const recoveryWatch = canFix ? setInterval(() => {
+    if (Math.abs(el.currentTime - lastPosition) > 0.15) { lastPosition = el.currentTime; lastProgress = Date.now(); if (!recovering && !el.seeking) recoveryAttempts = 0; }
+    if (!intendedPlay || holdingVideo || el.seeking || el.ended || document.hidden) { lastProgress = Date.now(); return; }
+    if (Date.now() - lastProgress > 12000 && el.readyState < 3) recover();
+  }, 1000) : null;
   const internalChange = (fn) => {
     localInternal = true;
     try { fn(); } finally { setTimeout(() => { localInternal = false; }, 0); }
@@ -674,7 +705,7 @@ function mountHtml5(url) {
   });
   el.addEventListener('pause', () => { if (!holdingVideo) { wantsPlayback = false; compatibleAudio?.pause(); } });
   el.addEventListener('seeked', () => {
-    if (localInternal) return;
+    if (localInternal || recovering) return;
     if (fixEnabled) restartAudio();
     onLocal(wantsPlayback || !el.paused, el.currentTime);
   });
@@ -736,15 +767,16 @@ function mountHtml5(url) {
         picker.value = String(selectedTrack); $('audiolanguage').classList.remove('hidden');
       }).catch(() => {}); // FFprobe is optional; keep default soundtrack if unavailable.
   });
-  el.onerror = () => toast(url.startsWith('/drive/') ? 'Google Drive could not stream this video. Allow Anyone with the link and downloads, or use Upload.' : 'This video cannot be played. For your own files, use MP4 (H.264). Phone videos in HEVC often fail.');
-  el.onplay = el.onpause = () => { if (!localInternal && !holdingVideo) onLocal(!el.paused, el.currentTime); };
-  return { custom: true, ready, time: () => el.currentTime, playing: () => !el.paused, seek: (t) => (el.currentTime = t),
-    play: () => el.play().catch(autoplayMsg), pause: () => el.pause(), destroy() { destroyed = true; clearInterval(syncTimer); stopAudio(); hls && hls.destroy(); el.remove(); },
+  el.onerror = () => { if (recover() || recovering) return; toast(url.startsWith('/drive/') ? 'Google Drive could not stream this video. Allow Anyone with the link and downloads, or use Upload.' : 'This video cannot be played. For your own files, use MP4 (H.264). Phone videos in HEVC often fail.'); };
+  el.onplay = el.onpause = () => { if (!localInternal && !holdingVideo && !recovering) { if (canFix) intendedPlay = !el.paused; onLocal(!el.paused, el.currentTime); } };
+  return { custom: true, ready, time: () => el.currentTime, playing: () => canFix ? (intendedPlay || !el.paused) : !el.paused, seek: (t) => { lastProgress = Date.now(); el.currentTime = t; },
+    drive: canFix, ahead, prebuffer, recovering: () => recovering, softSync: (target, rate) => { roomRate = rate; const drift = target - el.currentTime; if (recovering || holdingVideo || el.seeking || el.readyState < 3 || ahead() < 1) { el.playbackRate = rate; return; } if (Math.abs(drift) > 12) { el.currentTime = target; el.playbackRate = rate; } else { el.playbackRate = Math.max(0.25, Math.min(4, rate * (Math.abs(drift) < 0.8 ? 1 : drift > 0 ? 1.05 : 0.95))); } },
+    play: () => { if (canFix) { intendedPlay = true; lastProgress = Date.now(); } return el.play().catch(e => { if (canFix && e.name === 'NotAllowedError') intendedPlay = false; autoplayMsg(e); }); }, pause: () => { intendedPlay = false; el.pause(); }, destroy() { destroyed = true; clearInterval(syncTimer); clearInterval(recoveryWatch); clearTimeout(recoveryTimer); clearTimeout(recoveryDeadline); stopAudio(); hls && hls.destroy(); el.removeAttribute('src'); el.load(); el.remove(); },
     audioFix: canFix ? setAudioFix : null,
     selectAudioTrack: canFix ? (track) => { if (!Number.isSafeInteger(track) || track < 0 || track > 31 || track === selectedTrack) return; selectedTrack = track; if (fixEnabled) restartAudio(); else setAudioFix(true, false); } : null,
     el, qualities: () => hls?.levels?.map((level,i)=>({index:i,label:(level.height||'?')+'p'})) || [], setQuality: (i)=>{ if(hls)hls.currentLevel=i; }, dur: () => el.duration || 0, vol: (v) => { currentVolume = v; el.volume = v; if (compatibleAudio) compatibleAudio.volume = v; },
     mute: (m) => { currentMuted = m; el.muted = m || fixEnabled; if (compatibleAudio) compatibleAudio.muted = m; }, rate: (r) => (el.playbackRate = r),
-    buffered: () => (el.duration && el.buffered.length ? el.buffered.end(el.buffered.length - 1) / el.duration : 0), buffering: () => buf,
+    buffered: () => (el.duration && el.buffered.length ? el.buffered.end(el.buffered.length - 1) / el.duration : 0), buffering: () => buf || (canFix && (recovering || holdingVideo || (intendedPlay && el.readyState < 3))),
     pip: () => (document.pictureInPictureElement ? document.exitPictureInPicture() : el.requestPictureInPicture()).catch(() => {}),
     nativeFs: () => { if (typeof el.webkitEnterFullscreen !== 'function') return false; el.webkitEnterFullscreen(); return true; } };
 }
@@ -847,8 +879,9 @@ async function apply(s) {
       if (custom) applyAudio();
       const elapsed = s.playing && Number.isFinite(s.serverAt) && typeof clockOffset === 'number' ? Math.max(0, Math.min(30, (Date.now() + clockOffset - s.serverAt) / 1000)) : 0;
       const target = s.time + elapsed;
+      if (player.drive && s.periodic && s.playing && player.playing()) { player.softSync(target, Number.isFinite(s.rate) ? s.rate : 1); return; }
       if (Math.abs(player.time() - target) > 0.8) player.seek(target);
-      if (s.playing && !player.playing()) await player.play();
+      if (s.playing && !player.playing()) { if (player.drive) await player.prebuffer(() => revision === applyRevision && player === cur); if (revision !== applyRevision || player !== cur) return; await player.play(); }
       if (!s.playing && player.playing()) player.pause();
       if (Number.isFinite(s.rate) && typeof player.rate === 'function') player.rate(s.rate);
     }
@@ -863,7 +896,7 @@ async function apply(s) {
 }
 socket.on('state', apply);
 // Periodic read-only correction for viewers; never sends a playback command.
-setInterval(() => { if (joined && socket.connected && cur && !applying && !dragging && !document.hidden && !isHost()) socket.emit('resync'); }, 8000);
+setInterval(() => { if (joined && socket.connected && cur && !applying && !dragging && !document.hidden && (!isHost() || cur.drive)) socket.emit('resync', { periodic: true }); }, 8000);
 $('resync').onclick = () => socket.emit('resync');
 socket.on('connect', () => { if (code) { joined = false; socket.emit('join', { code, user: $('name').value.trim() || 'Guest', clientId, password: $('password').value, create: false, resumeToken: readResumeToken(code) }); } syncClock(); });
 socket.on('joined', (session) => {
@@ -1419,9 +1452,9 @@ socket.on('waiting', (names) => {
   el.textContent = `Waiting for ${names.join(', ')} to buffer…`; el.classList.remove('hidden');
 });
 // Report our own stalls: after 1.5s of buffering tell the room, and say when we have enough data again.
-const bufferAhead = () => (cur.buffered() || 0) * (cur.dur() || 0) - cur.time();
+const bufferAhead = () => cur.drive ? cur.ahead() : (cur.buffered() || 0) * (cur.dur() || 0) - cur.time();
 setInterval(() => {
-  if (!cur || !custom || !joined || !socket.connected) return;
+  if (!cur || !custom || !joined || !socket.connected || cur.drive) return;
   const now = Date.now();
   if (!bufSent) {
     if (cur.buffering()) { bufSince = bufSince || now; if (now - bufSince > 1500) { bufSent = now; socket.emit('buffering', true); } } else bufSince = 0;
