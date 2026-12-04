@@ -44,9 +44,30 @@ button:disabled{opacity:.42;cursor:not-allowed;transform:none}
 .overlay{position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:12;display:grid;place-items:center;padding:16px;padding-bottom:max(16px,env(safe-area-inset-bottom))}
 .panel{width:min(480px,100%);max-height:90dvh;overflow:auto;border-radius:28px;padding:1.3rem}.panel h2{margin:0 0 1rem;font-size:1.3rem}.panel h3{margin:1.3rem 0 .5rem;font-size:1rem}.panel input{margin:.4rem 0}.panel-row{display:flex;justify-content:space-between;align-items:center;gap:.5rem;flex-wrap:wrap;margin:.6rem 0}.panel-row button{padding:.45rem .8rem;font-size:.82rem}.segments{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.3rem;background:var(--glass2);padding:.25rem;border-radius:18px}.segments button{padding:.6rem .25rem;background:transparent;font-size:.8rem}.segments button.active{background:var(--blue)}.segments.v{grid-template-columns:repeat(2,minmax(0,1fr))}
 /* Room settings: tidy glass sections and an independently scrolling mobile sheet. */
-.settings-panel{width:min(520px,100%);padding:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin}
-.settings-head{position:sticky;top:0;z-index:2;display:flex;align-items:center;justify-content:space-between;gap:.7rem;padding:1.1rem 1.2rem;background:rgba(24,25,34,.94);backdrop-filter:blur(22px);-webkit-backdrop-filter:blur(22px);border-bottom:1px solid var(--line)}
-.settings-head h2{margin:0;font-size:1.25rem}.settings-content{display:grid;gap:.8rem;padding:1rem 1.1rem 1.3rem}
+.settings-panel{width:min(520px,100%);max-height:90dvh;min-height:0;padding:0;display:flex;flex-direction:column;overflow:hidden;overscroll-behavior:contain}
+.settings-head{position:relative;z-index:2;flex:0 0 auto;display:flex;align-items:center;justify-content:space-between;gap:.7rem;padding:1.1rem 1.2rem;background:rgba(24,25,34,.94);backdrop-filter:blur(22px);-webkit-backdrop-filter:blur(22px);border-bottom:1px solid var(--line)}
+.settings-head h2{margin:0;font-size:1.25rem}
+.settings-content{
+  display:grid;
+  align-content:start;
+  flex:1 1 auto;
+  min-height:0;
+  min-width:0;
+  gap:.8rem;
+  padding:1rem 1.1rem 1.3rem;
+  overflow-y:auto;
+  overflow-x:hidden;
+  overscroll-behavior:contain;
+  -webkit-overflow-scrolling:touch;
+  scrollbar-width:thin;
+  scrollbar-color:rgba(163,120,229,.62) transparent;
+  scroll-padding-block:1rem;
+}
+#settingsmodal .settings-content::-webkit-scrollbar{width:6px}
+#settingsmodal .settings-content::-webkit-scrollbar-track{background:transparent}
+#settingsmodal .settings-content::-webkit-scrollbar-thumb{background:rgba(163,120,229,.62);border-radius:999px}
+#settingsmodal .settings-content::-webkit-scrollbar-thumb:hover{background:rgba(190,151,250,.8)}
+
 .settings-card{min-width:0;padding:1rem;border-radius:21px;background:rgba(255,255,255,.045);border:1px solid rgba(255,255,255,.09)}
 .settings-card h3{display:flex;align-items:center;gap:.45rem;margin:0 0 .8rem;font-size:.93rem}.settings-card .hint{margin:.65rem 0 0;font-size:.78rem;line-height:1.45}
 .settings-card .panel-row{margin:.55rem 0}.settings-card input[type=text],.settings-card input[type=datetime-local]{margin:.35rem 0}
@@ -72,7 +93,13 @@ button:disabled{opacity:.42;cursor:not-allowed;transform:none}
 .member-number{display:inline-grid;place-items:center;min-width:24px;height:23px;padding:0 5px;margin-right:6px;border-radius:8px;background:rgba(255,255,255,.12);color:#c6c9ff;font-size:.72rem;font-weight:700}
 .member-manage{position:relative;flex:none}.member-manage>summary{list-style:none;cursor:pointer;padding:.42rem .75rem;border-radius:99px;background:rgba(255,255,255,.1);font-size:.78rem;font-weight:600}.member-manage>summary::-webkit-details-marker{display:none}
 .member-manage[open]{width:100%}.member-manage[open]>summary{width:max-content;margin-left:auto}.member-actions{display:flex;gap:.4rem;flex-wrap:wrap;margin-top:.65rem}.member-actions button{flex:1 1 95px;min-height:37px;padding:.45rem .6rem;font-size:.75rem}
-@media(max-width:640px){.settings-panel{max-height:90dvh;border-radius:28px 28px 0 0;padding:0;padding-bottom:env(safe-area-inset-bottom)}.settings-panel::before{content:'';display:block;width:36px;height:5px;border-radius:6px;background:rgba(255,255,255,.28);margin:9px auto 0}.settings-head{padding:.8rem 1rem}.settings-content{padding:.85rem .85rem 1.3rem}.settings-card{padding:.9rem}}
+@media(max-width:640px){
+  .settings-panel{max-height:90dvh;border-radius:28px 28px 0 0;padding:0}
+  .settings-panel::before{content:'';display:block;flex:0 0 5px;width:36px;height:5px;border-radius:6px;background:rgba(255,255,255,.28);margin:9px auto 0}
+  .settings-head{padding:.8rem 1rem}
+  .settings-content{padding:.85rem .85rem max(1.3rem,env(safe-area-inset-bottom))}
+  .settings-card{padding:.9rem}
+}
 #countnumber{position:absolute;z-index:8;inset:0;display:grid;place-items:center;pointer-events:none;font-size:clamp(100px,20vw,190px);font-weight:700;color:white;text-shadow:0 12px 60px #000;animation:countpop .9s ease-out both}#countnumber span{background:rgba(40,40,46,.48);backdrop-filter:blur(25px);border:1px solid var(--line);border-radius:36px;min-width:1.5em;text-align:center}@keyframes countpop{from{opacity:.2;transform:scale(1.12)}to{opacity:1;transform:scale(1)}}
 
 #conn{position:fixed;top:max(.8rem,env(safe-area-inset-top));left:50%;transform:translateX(-50%);z-index:13;padding:.5rem 1rem;border-radius:999px;font-size:.88rem;font-weight:500;max-width:92vw;white-space:nowrap}
@@ -465,7 +492,7 @@ aside{border-radius:26px;display:flex;flex-direction:column;min-height:0;overflo
 <button id="unread" class="hidden" aria-live="polite">New messages</button>
 <div id="settingsmodal" class="overlay hidden" role="dialog" aria-modal="true" aria-label="Room settings"><div class="panel glass settings-panel">
  <div class="settings-head"><h2>Room settings</h2><button class="ghost" id="closesettings" aria-label="Close settings">Close</button></div>
- <div class="settings-content">
+ <div class="settings-content" tabindex="0" role="region" aria-label="Room settings options">
   <section class="settings-card"><h3>🎮 Playback controls</h3><div class="segments" role="group" aria-label="Control mode"><button data-mode="everyone">Everyone</button><button data-mode="host">Host only</button><button data-mode="ask">Ask host</button></div><p class="hint">Choose who can play, pause and seek for everyone.</p></section>
   <section class="settings-card"><h3>🎨 Room appearance</h3><div class="vibe-grid" role="group" aria-label="Room vibe"><button data-vibe="cinema" style="--tone:#448eff"><span class="vibe-dot"></span>Cinema</button><button data-vibe="cozy" style="--tone:#e8a54d"><span class="vibe-dot"></span>Cozy</button><button data-vibe="date" style="--tone:#ed68ae"><span class="vibe-dot"></span>Date night</button><button data-vibe="party" style="--tone:#bb56ed"><span class="vibe-dot"></span>Party</button></div></section>
   <section class="settings-card"><h3>📅 Movie night</h3><input id="schedtitle" type="text" maxlength="60" placeholder="Title, e.g. Saturday movie night" aria-label="Movie night title"><input id="schedat" type="datetime-local" aria-label="Start time"><p id="schedstatus" class="hint schedule-status hidden" role="status"></p><div class="panel-row"><button id="saveschedule" class="settings-primary">Schedule movie night</button><button id="clearschedule" class="ghost hidden">Clear schedule</button></div><p class="hint">Friends can join early and chat in the lobby before the movie starts.</p></section>
