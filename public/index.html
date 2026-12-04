@@ -431,6 +431,27 @@ aside{border-radius:26px;display:flex;flex-direction:column;min-height:0;overflo
  <div class="qrbox" id="inviteqr" aria-label="QR code for room invitation"></div>
  <p class="invite-link" id="invitelink"></p>
  <div class="panel-row"><button id="copy">Copy link</button><button id="shareinvite" class="ghost hidden">Share</button></div>
+ <button id="open-invite-card" class="invite-card-open" type="button" aria-expanded="false" aria-controls="invite-card-builder">✦ Design a movie night invitation</button>
+ <section id="invite-card-builder" class="invite-card-builder hidden" aria-label="Movie night invitation card">
+   <p class="hint invite-card-description">Personalise your invitation, then download a PNG or share it. Room passwords are never printed on the card.</p>
+   <div class="invite-card-fields">
+     <label for="invite-card-title">Movie or event title</label>
+     <input id="invite-card-title" type="text" maxlength="60" value="Movie Night" placeholder="Movie Night" autocomplete="off">
+     <label for="invite-card-time">Start date and time (optional)</label>
+     <input id="invite-card-time" type="datetime-local">
+     <button id="invite-card-schedule" type="button" class="ghost">Save date and time to room</button>
+   </div>
+   <div class="invite-card-preview">
+     <canvas id="invite-card-canvas" width="1080" height="1350" role="img" aria-label="Preview of movie night invitation with room code and join link"></canvas>
+   </div>
+   <div class="invite-card-actions">
+     <button id="invite-card-download" type="button">Download PNG</button>
+     <button id="invite-card-share" type="button" class="ghost">Share image</button>
+     <button id="invite-card-whatsapp" type="button" class="ghost">WhatsApp invite</button>
+   </div>
+   <p class="hint invite-card-footnote">The room must still be active when friends join. The WhatsApp button shares the link; attach the PNG separately if needed.</p>
+   <p id="invite-card-status" class="hint" role="status" aria-live="polite"></p>
+ </section>
 </div></div>
 <div id="subtitlemodal" class="overlay hidden" role="dialog" aria-modal="true" aria-label="Subtitles"><div class="panel glass">
  <div class="panel-row"><h2>Subtitles</h2><button id="closesubtitle" class="ghost">Close</button></div>
@@ -1603,5 +1624,7 @@ socket.on('join-error', () => companion.reset());
 <script src="/mobile-cinema.js" defer></script>
 <link rel="stylesheet" href="/desktop-clean.css">
 <script src="/desktop-clean.js" defer></script>
+<link rel="stylesheet" href="/invite-card.css">
+<script src="/invite-card.js" defer></script>
 </body>
 </html>
