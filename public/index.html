@@ -612,7 +612,7 @@ function mountHtml5(url) {
   let fixEnabled = false, holdingVideo = false, wantsPlayback = false, localInternal = false, holdSince = 0;
   const canFix = url.startsWith('/drive/');
   let recovering = false, recoveryAttempts = 0, recoveryTimer, recoveryDeadline, lastProgress = Date.now(), lastPosition = 0;
-  let intendedPlay = false, roomRate = 1;
+  let intendedPlay = false;
   const ahead = () => { for (let i = 0; i < el.buffered.length; i++) if (el.buffered.start(i) <= el.currentTime + 0.05 && el.buffered.end(i) >= el.currentTime) return el.buffered.end(i) - el.currentTime; return 0; };
   const targetBuffer = () => Math.min(Math.max(0, (el.duration || Infinity) - el.currentTime), navigator.connection?.saveData || /2g|3g/.test(navigator.connection?.effectiveType || '') ? 5 : 3);
   const prebuffer = async (valid) => {
@@ -629,7 +629,8 @@ function mountHtml5(url) {
         if (destroyed) return;
         try { el.currentTime = Math.min(position, Number.isFinite(el.duration) ? el.duration : position); } catch {}
         if (intendedPlay) el.play().catch(autoplayMsg);
-        lastProgress = Date.now(); recovering = false;
+        lastProgress = Date.now();
+        recoveryDeadline = setTimeout(() => { recovering = false; if (!destroyed && fixEnabled && intendedPlay) restartAudio(); }, 1200);
       };
       el.addEventListener('loadedmetadata', restore, { once: true });
       recoveryDeadline = setTimeout(() => { el.removeEventListener('loadedmetadata', restore); recovering = false; }, 15000);
@@ -770,8 +771,8 @@ function mountHtml5(url) {
   el.onerror = () => { if (recover() || recovering) return; toast(url.startsWith('/drive/') ? 'Google Drive could not stream this video. Allow Anyone with the link and downloads, or use Upload.' : 'This video cannot be played. For your own files, use MP4 (H.264). Phone videos in HEVC often fail.'); };
   el.onplay = el.onpause = () => { if (!localInternal && !holdingVideo && !recovering) { if (canFix) intendedPlay = !el.paused; onLocal(!el.paused, el.currentTime); } };
   return { custom: true, ready, time: () => el.currentTime, playing: () => canFix ? (intendedPlay || !el.paused) : !el.paused, seek: (t) => { lastProgress = Date.now(); el.currentTime = t; },
-    drive: canFix, ahead, prebuffer, recovering: () => recovering, softSync: (target, rate) => { roomRate = rate; const drift = target - el.currentTime; if (recovering || holdingVideo || el.seeking || el.readyState < 3 || ahead() < 1) { el.playbackRate = rate; return; } if (Math.abs(drift) > 12) { el.currentTime = target; el.playbackRate = rate; } else { el.playbackRate = Math.max(0.25, Math.min(4, rate * (Math.abs(drift) < 0.8 ? 1 : drift > 0 ? 1.05 : 0.95))); } },
-    play: () => { if (canFix) { intendedPlay = true; lastProgress = Date.now(); } return el.play().catch(e => { if (canFix && e.name === 'NotAllowedError') intendedPlay = false; autoplayMsg(e); }); }, pause: () => { intendedPlay = false; el.pause(); }, destroy() { destroyed = true; clearInterval(syncTimer); clearInterval(recoveryWatch); clearTimeout(recoveryTimer); clearTimeout(recoveryDeadline); stopAudio(); hls && hls.destroy(); el.removeAttribute('src'); el.load(); el.remove(); },
+    drive: canFix, ahead, prebuffer, recovering: () => recovering, softSync: (target, rate) => { const drift = target - el.currentTime; if (recovering || holdingVideo || el.seeking || el.readyState < 3 || ahead() < 1) { el.playbackRate = rate; return; } if (Math.abs(drift) > 12) { el.currentTime = target; el.playbackRate = rate; } else { el.playbackRate = Math.max(0.25, Math.min(4, rate * (Math.abs(drift) < 0.8 ? 1 : drift > 0 ? 1.05 : 0.95))); } },
+    play: () => { if (canFix) { intendedPlay = true; lastProgress = Date.now(); } return el.play().catch(e => { if (canFix && e.name === 'NotAllowedError') intendedPlay = false; autoplayMsg(e); }); }, pause: () => { intendedPlay = false; el.pause(); if (canFix && recovering) onLocal(false, el.currentTime); }, destroy() { destroyed = true; clearInterval(syncTimer); clearInterval(recoveryWatch); clearTimeout(recoveryTimer); clearTimeout(recoveryDeadline); stopAudio(); hls && hls.destroy(); el.removeAttribute('src'); el.load(); el.remove(); },
     audioFix: canFix ? setAudioFix : null,
     selectAudioTrack: canFix ? (track) => { if (!Number.isSafeInteger(track) || track < 0 || track > 31 || track === selectedTrack) return; selectedTrack = track; if (fixEnabled) restartAudio(); else setAudioFix(true, false); } : null,
     el, qualities: () => hls?.levels?.map((level,i)=>({index:i,label:(level.height||'?')+'p'})) || [], setQuality: (i)=>{ if(hls)hls.currentLevel=i; }, dur: () => el.duration || 0, vol: (v) => { currentVolume = v; el.volume = v; if (compatibleAudio) compatibleAudio.volume = v; },
