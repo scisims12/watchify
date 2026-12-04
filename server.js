@@ -720,6 +720,8 @@ const bufferingNames = (r) => [...r.buffering.keys()].map((id) => { const m = [.
 // Pause everyone while someone is buffering; resume automatically once they are ready (or time out).
 function bufferSync(r) {
   if (r.countdownAt) return;
+  // Drive stalls are local; never pause the shared timeline for a slow connection.
+  if (r.video?.driveId) { io.to(r.code).emit('waiting', []); return; }
   if (r.buffering.size && r.playing) { r.time = currentTime(r); r.playing = false; r.at = Date.now(); r.autoPaused = true; io.to(r.code).emit('state', snapshot(r)); }
   else if (!r.buffering.size && r.autoPaused && !r.brb.size) { r.autoPaused = false; r.playing = true; r.at = Date.now(); io.to(r.code).emit('state', snapshot(r)); }
   io.to(r.code).emit('waiting', r.autoPaused ? bufferingNames(r) : []);
@@ -729,7 +731,7 @@ const brbNames = (r) => [...r.brb.keys()].map((id) => nameOf(r, id)).filter(Bool
 function endBrb(r, id, msg) {
   clearTimeout(r.brb.get(id)); r.brb.delete(id);
   if (msg) announce(r, msg);
-  if (!r.brb.size && r.brbPaused) { r.brbPaused = false; if (!r.buffering.size && !r.countdownAt) { r.playing = true; r.at = Date.now(); io.to(r.code).emit('state', snapshot(r)); } }
+  if (!r.brb.size && r.brbPaused) { r.brbPaused = false; if ((!r.buffering.size || r.video?.driveId) && !r.countdownAt) { r.playing = true; r.at = Date.now(); io.to(r.code).emit('state', snapshot(r)); } }
   bufferSync(r); io.to(r.code).emit('brb', brbNames(r)); broadcast(r);
 }
 // Remote pass: the host lends the remote to one member; it returns on its own when the time is up.
@@ -958,7 +960,7 @@ io.on('connection', (socket) => {
   });
 
   // Resync is read-only: viewers may request the authoritative state, but never change it.
-  socket.on('resync', () => room && socket.emit('state', snapshot(rooms[room])));
+  socket.on('resync', (options) => room && rooms[room] && socket.emit('state', { ...snapshot(rooms[room]), periodic: options?.periodic === true }));
   socket.on('set-playback-rate', rate => {
     if(!room || !allowed(socket,rooms[room]) || ![0.5,0.75,1,1.25,1.5,2].includes(rate))return;
     const r=rooms[room];r.rate=rate;io.to(room).emit('playback-rate',rate);
@@ -1071,6 +1073,7 @@ io.on('connection', (socket) => {
     announce(r, `Up next: ${next.label}`); sendQueue(r);
   });
   socket.on('buffering', (on) => {
+    if (room && rooms[room]?.video?.driveId) return;
     if (!room || typeof on !== 'boolean') return;
     const r = rooms[room], id = socket.data.clientId;
     if (limited(socket, 'buffering')) return;
