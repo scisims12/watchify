@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const vm = require('node:vm');
 const path = require('node:path');
 
-function harness() {
+function harness(savedRooms = null) {
   const routes = new Map();
   const app = { use() {}, set() {}, get(p, ...f) { routes.set('GET ' + p, f.at(-1)); }, post(p, ...f) { routes.set('POST ' + p, f.at(-1)); } };
   const express = Object.assign(() => app, { static() {}, json() {} });
@@ -23,10 +23,11 @@ function harness() {
       if (n === 'socket.io') return { Server: IO };
       if (n === 'http') return { createServer: () => ({ listen() {} }) };
       if (n === 'fs') return { mkdirSync() {}, readdirSync: () => [], promises: { unlink: async () => {} } };
+      if (n.endsWith('room-store.js')) return { read: () => savedRooms || [], write: () => {} };
       return require(n);
     },
     __dirname: path.join(__dirname, '..'), Buffer, URL, URLSearchParams, AbortSignal, console,
-    process: { env: {}, on() {} }, setInterval: noopTimer, setTimeout: noopTimer, clearTimeout() {},
+    process: { env: savedRooms ? { ROOM_STATE_FILE: 'mock' } : {}, on() {} }, setInterval: noopTimer, setTimeout: noopTimer, clearTimeout() {},
     fetch: async () => ({ ok: true, json: async () => ({ id: 'abcdefghijk', mimeType: 'video/mp4', name: 'movie' }) })
   });
   vm.runInContext(fs.readFileSync(path.join(__dirname, '../server.js'), 'utf8') +
@@ -182,4 +183,38 @@ test('room password uses a keyed digest and validates guests', () => {
   assert.match(guest.last('join-error'),/Incorrect/);
   guest.send('join',{code:'MOVIE1',clientId:'d'.repeat(32),create:false,password:'private-room'});
   assert.equal(guest.last('joined').code,'MOVIE1');
+});
+test('room password hashes use fresh salts', () => {
+  const h = harness(), host = create(h), r = h.rooms.MOVIE1;
+  host.send('set-lock', {locked:true, password:'private-room'});
+  const first = r.password;
+  assert.match(first, /^scrypt\$[a-f0-9]{32}\$[a-f0-9]{64}$/);
+  host.send('set-lock', {locked:true, password:'private-room'});
+  assert.notEqual(r.password, first);
+});
+test('legacy room password migrates after successful verification', () => {
+  const h = harness(), host = create(h), r = h.rooms.MOVIE1;
+  host.send('set-lock', {locked:true, password:'private-room'});
+  const legacy = require('node:crypto').createHmac('sha256', r.authSecret).update('private-room').digest('hex');
+  r.password = legacy;
+  const guest = h.connect();
+  guest.send('join', {code:'MOVIE1', clientId:'d'.repeat(32), create:false, password:'wrong'});
+  assert.match(guest.last('join-error'), /Incorrect/);
+  assert.equal(r.password, legacy);
+  guest.send('join', {code:'MOVIE1', clientId:'d'.repeat(32), create:false, password:'private-room'});
+  assert.equal(guest.last('joined').code, 'MOVIE1');
+  assert.match(r.password, /^scrypt\$[a-f0-9]{32}\$[a-f0-9]{64}$/);
+});
+test('recovery keeps valid locks and skips malformed hashes', () => {
+  const h = harness(), host = create(h), r = h.rooms.MOVIE1;
+  host.send('set-lock', {locked:true, password:'private-room'});
+  const state = {code:'MOVIE1', hostClientId:r.hostClientId, authSecret:r.authSecret.toString('hex'), updatedAt:Date.now(), locked:true, password:r.password};
+  const restored = harness([state, {...state, code:'MOVIE2', password:'bad'}]);
+  assert.equal(restored.rooms.MOVIE1.locked, true);
+  assert.equal(restored.rooms.MOVIE2, undefined);
+  const guest = restored.connect();
+  guest.send('join', {code:'MOVIE1', clientId:'d'.repeat(32), create:false, password:'wrong'});
+  assert.match(guest.last('join-error'), /Incorrect/);
+  guest.send('join', {code:'MOVIE1', clientId:'d'.repeat(32), create:false, password:'private-room'});
+  assert.equal(guest.last('joined').code, 'MOVIE1');
 });

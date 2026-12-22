@@ -573,7 +573,20 @@ app.get('/resolve', async (req, res) => {
   });
 });
 
+const hashRoomPassword = password => { const salt = crypto.randomBytes(16).toString('hex'); return 'scrypt$' + salt + '$' + crypto.scryptSync(password, salt, 32).toString('hex'); };
+const validRoomPasswordHash = hash => typeof hash === 'string' && (/^scrypt\$[a-f0-9]{32}\$[a-f0-9]{64}$/i.test(hash) || /^[a-f0-9]{64}$/i.test(hash));
+const verifyRoomPassword = (password, hash, secret) => {
+  if (typeof password !== 'string' || password.length > 64) return false;
+  if (!validRoomPasswordHash(hash)) return false;
+  const parts = hash.split('$');
+  const actual = parts.length === 3 ?
+  crypto.scryptSync(password, parts[1], 32) :
+  crypto.createHmac('sha256', secret).update(password).digest();
+  return crypto.timingSafeEqual(actual, Buffer.from(parts.length === 3 ? parts[2] : hash, 'hex'));
+
+};
 // ---- rooms ----
+
 const rooms = Object.create(null);
 const inviteHits = new Map();
 app.get('/healthz', (req, res) => res.json({ ok: true }));
@@ -833,7 +846,8 @@ function recoverRooms() {
           !/^[a-f0-9]{64}$/.test(state.authSecret) || Date.now()-state.updatedAt>ROOM_TTL) continue;
       const r=makeRoom(state.code,state.hostClientId);
       r.authSecret=Buffer.from(state.authSecret,'hex');
-      r.locked=state.locked===true && /^[a-f0-9]{64}$/.test(state.password || '');
+      if (state.locked === true && !validRoomPasswordHash(state.password)) continue;
+      r.locked = state.locked === true;
       r.password=r.locked ? state.password : '';
       r.mode=['everyone','host','ask'].includes(state.mode)?state.mode:'host';
       r.name=String(state.name||'').slice(0,40);
@@ -908,7 +922,11 @@ io.on('connection', (socket) => {
     if (r.locked && id !== r.hostClientId && ![...r.members.values()].some((m) => m.id === id)) {
       const now = Date.now(); r.fails = r.fails.filter((t) => now - t < 60000);
       if (r.fails.length >= 10) return socket.emit('join-error', 'Too many wrong passwords. Please try again in a minute.');
-      if (typeof payload.password !== 'string' || payload.password.length > 64 || !crypto.timingSafeEqual(crypto.createHmac('sha256', r.authSecret).update(payload.password).digest(), Buffer.from(r.password, 'hex'))) { r.fails.push(now); return socket.emit('join-error', 'Incorrect room password.'); }
+      if (!verifyRoomPassword(payload.password, r.password, r.authSecret)) {
+        r.fails.push(now);
+        return socket.emit('join-error', 'Incorrect room password.');
+      }
+      if (!r.password.startsWith('scrypt$')) r.password = hashRoomPassword(payload.password);
     }
     const present = new Set([...r.members.values()].map((m) => m.id));
     if (!present.has(id) && id !== r.hostClientId && present.size >= (r.maxMembers || MAX_MEMBERS)) return socket.emit('join-error', 'This room is full.');
