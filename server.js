@@ -977,7 +977,7 @@ io.on('connection', (socket) => {
     if (!room || !host(socket, rooms[room])) return;
     if (typeof data.locked !== 'boolean' || typeof data.password !== 'string' || data.password.length > 64) return;
     if (data.locked && !data.password.trim()) return deny(socket, 'Enter a password to lock the room.');
-    const r = rooms[room]; r.locked = data.locked; r.password = data.locked ? crypto.createHmac('sha256', r.authSecret).update(data.password).digest('hex') : ''; broadcast(r);
+    const r = rooms[room]; r.locked = data.locked; r.password = data.locked ? hashRoomPassword(data.password) : ''; broadcast(r);
   });
   socket.on('request-remote', () => {
     if (!room) return;
