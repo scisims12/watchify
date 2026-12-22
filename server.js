@@ -458,7 +458,13 @@ app.post('/upload', (req, res) => {
     if (!req.file) return res.status(400).json({ error: 'Please choose a video file.' });
     if (rooms[code] !== room || !room.members.has(socket.id) || !allowed(socket, room)) {
       if (room.uploads.delete(req.file.filename)) { room.uploadBytes -= req.file.size; totalUploadBytes -= req.file.size; }
-      fs.promises.unlink(req.file.path).catch(console.error);
+      const uploadRoot = path.resolve(UPLOAD_DIR);
+      const safeTarget = path.resolve(uploadRoot, req.file.filename);
+      if (safeTarget.startsWith(uploadRoot + path.sep)) {
+        fs.promises.unlink(safeTarget).catch(console.error);
+      } else {
+        console.error('Refused to delete file outside upload directory:', safeTarget);
+      }
       return res.status(410).json({ error: 'This room has ended or upload permission changed.' });
     }
     room.uploads.add(req.file.filename);
