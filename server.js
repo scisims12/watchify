@@ -596,14 +596,25 @@ app.get('/api/invite/:code', (req, res) => {
 setInterval(() => { for (const r of Object.values(rooms)) if (r.playing && r.video && r.members.size) r.stats.secs++; }, 1000); // time watched together
 setInterval(() => { for (const r of Object.values(rooms)) if (!r.members.size && !r.hostTimer && !keepAlive(r)) destroyRoom(r); }, 60000);
 setInterval(() => { const now = Date.now(); for (const [ip, hits] of inviteHits) if (hits.every((t) => now - t >= 60000)) inviteHits.delete(ip); }, 60000);
-const currentTime = (r) => (r.playing ? r.time + (Date.now() - r.at) / 1000 : r.time);
-const snapshot = (r) => ({ video: r.video, playing: r.playing, time: currentTime(r), seq: r.seq, serverAt: Date.now(), rate: r.rate || 1 });
+const currentTime = (r, now = Date.now()) => (r.playing ? r.time + Math.max(0, now - r.at) * (r.rate || 1) / 1000 : r.time);
+// One anchor for the whole room. seq identifies the video, revision orders changes within it.
+const START_LEAD_MS = 250;
+function snapshot(r) {
+  const now = Date.now();
+  return { video: r.video, playing: r.playing, time: currentTime(r, now), seq: r.seq,
+    serverAt: now, startAt: r.playing ? Math.max(now, r.at) : now,
+    revision: r.revision, rate: r.rate || 1 };
+}
+function publish(r, action) {
+  r.revision++;
+  io.to(r.code).emit('state', { ...snapshot(r), action });
+}
 const validId = (v) => typeof v === 'string' && /^[a-f0-9-]{32,64}$/i.test(v);
 const cleanCode = (v) => String(v || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12);
 const members = (r) => [...r.members.values()].sort((a, b) => a.at - b.at);
 const memberList = (r) => members(r).map((m) => ({ id: m.id, name: m.name, host: m.id === r.hostClientId, remote: m.id === r.remoteId, brb: r.brb.has(m.id) }));
 function broadcast(r) {
-  io.to(r.code).emit('room-info', { mode: r.mode, locked: r.locked, hostId: r.hostClientId, remoteId: r.remoteId, users: memberList(r),
+  io.to(r.code).emit('room-info', { mode: r.mode, bufferMode: r.bufferMode || 'smart', locked: r.locked, hostId: r.hostClientId, remoteId: r.remoteId, users: memberList(r),
     name: r.name, maxMembers: r.maxMembers, chatMuted: r.chatMuted, vibe: r.vibe, schedule: r.schedule, remoteUntil: r.remoteUntil });
   sendQueue(r);
 }
@@ -651,16 +662,16 @@ function cleanVideo(v, r) {
 const videoLabel = (v) => v.name || { youtube: 'YouTube video', vimeo: 'Vimeo video', html5: 'Video link', drive: 'Google Drive video' }[v.provider];
 function clearBuffering(r) { r.buffering.forEach((t) => clearTimeout(t)); r.buffering.clear(); r.autoPaused = false; }
 function setVideo(r, video, play) {
-  clearBuffering(r);
+  clearBuffering(r); r.smartCooldownUntil = 0; r.bufCooldown.clear();
   for (const job of r.audioJobs || []) job.kill('SIGTERM');
   r.googleDriveAuth = null;
   if (r.subtitle) { fs.promises.unlink(path.join(UP, r.subtitle)).catch(console.error); r.subtitle = null; r.uploadBytes -= r.subtitleBytes; totalUploadBytes -= r.subtitleBytes; r.subtitleBytes = 0; io.to(r.code).emit('subtitle', null); }
   r.driveToken = video.provider === 'drive' ? crypto.randomBytes(32).toString('hex') : null;
   r.audioTracks = null;
   r.video = video.provider === 'drive' ? { provider: 'html5', driveId: video.id, name: video.name || 'Google Drive video', url: `/drive/${video.id}?room=${r.code}&token=${r.driveToken}` } : video;
-  r.playing = !!play && !r.brb.size; r.brbPaused = !!play && r.brb.size > 0; r.time = 0; r.at = Date.now(); r.rate=1; r.seq++;
+  r.playing = !!play && !r.brb.size; r.brbPaused = !!play && r.brb.size > 0; r.time = 0; r.at = Date.now() + (r.playing ? START_LEAD_MS : 0); r.rate = 1; r.seq++; r.readyCheck = null;
   r.notes = []; r.heat = {};
-  io.to(r.code).emit('state', snapshot(r)); io.to(r.code).emit('waiting', []);
+  publish(r, 'video'); io.to(r.code).emit('waiting', []);
   io.to(r.code).emit('heat', {}); sendNotes(r);
 }
 app.post('/google-drive/play', express.json({ limit: '2kb' }), async (req, res) => {
@@ -724,12 +735,25 @@ function sendQueue(r) {
 }
 const bufferingNames = (r) => [...r.buffering.keys()].map((id) => { const m = [...r.members.values()].find((x) => x.id === id); return m && m.name; }).filter(Boolean);
 // Pause everyone while someone is buffering; resume automatically once they are ready (or time out).
+function trackBuffering(r, id, now = Date.now()) {
+  if (r.bufferMode === 'together') { r.buffering.set(id, null); return; }
+  if (r.smartCooldownUntil > now) return;
+  if (!r.buffering.size) r.bufferDeadline = now + 5000;
+  const timer = setTimeout(() => {
+    if (rooms[r.code] !== r || r.buffering.get(id) !== timer) return;
+    r.buffering.delete(id);
+    r.smartCooldownUntil = Date.now() + 30000;
+    r.bufCooldown.set(id, r.smartCooldownUntil);
+    bufferSync(r);
+  }, Math.max(0, r.bufferDeadline - now));
+  r.buffering.set(id, timer);
+}
 function bufferSync(r) {
   if (r.countdownAt) return;
   // Drive stalls are local; never pause the shared timeline for a slow connection.
-  if (r.video?.driveId) { io.to(r.code).emit('waiting', []); return; }
-  if (r.buffering.size && r.playing) { r.time = currentTime(r); r.playing = false; r.at = Date.now(); r.autoPaused = true; io.to(r.code).emit('state', snapshot(r)); }
-  else if (!r.buffering.size && r.autoPaused && !r.brb.size) { r.autoPaused = false; r.playing = true; r.at = Date.now(); io.to(r.code).emit('state', snapshot(r)); }
+  if (r.video?.driveId && !r.autoPaused) { io.to(r.code).emit('waiting', []); return; }
+  if (r.buffering.size && r.playing) { r.time = currentTime(r); r.playing = false; r.at = Date.now(); r.autoPaused = true; publish(r, 'hold'); }
+  else if (!r.buffering.size && r.autoPaused && !r.brb.size) { r.autoPaused = false; r.playing = true; r.at = Date.now() + START_LEAD_MS; publish(r, 'resume'); }
   io.to(r.code).emit('waiting', r.autoPaused ? bufferingNames(r) : []);
 }
 const nameOf = (r, id) => { const m = [...r.members.values()].find((x) => x.id === id); return m && m.name; };
@@ -737,7 +761,7 @@ const brbNames = (r) => [...r.brb.keys()].map((id) => nameOf(r, id)).filter(Bool
 function endBrb(r, id, msg) {
   clearTimeout(r.brb.get(id)); r.brb.delete(id);
   if (msg) announce(r, msg);
-  if (!r.brb.size && r.brbPaused) { r.brbPaused = false; if ((!r.buffering.size || r.video?.driveId) && !r.countdownAt) { r.playing = true; r.at = Date.now(); io.to(r.code).emit('state', snapshot(r)); } }
+  if (!r.brb.size && r.brbPaused) { r.brbPaused = false; r.autoPaused = true; }
   bufferSync(r); io.to(r.code).emit('brb', brbNames(r)); broadcast(r);
 }
 // Remote pass: the host lends the remote to one member; it returns on its own when the time is up.
@@ -806,8 +830,8 @@ const roomStore = require(path.join(__dirname, 'room-store.js'));
 const ROOM_TTL = 2 * 3600000;
 function makeRoom(code, id) {
   return { code, authSecret: crypto.randomBytes(32), mediaToken: crypto.randomBytes(32).toString('hex'), chatHistory: [], video: null, playing: false, time: 0, at: Date.now(), hostClientId: id,
-      members: new Map(), uploads: new Set(), subtitle: null, subtitleBytes: 0, uploadBytes: 0, activeUploads: new Set(), banned: new Set(), mode: 'everyone', remoteId: null, locked: false, password: '', readyCheck: null, countdownAt: null, hostTimer: null,
-      name: '', maxMembers: 0, chatMuted: false, queue: [], suggestions: [], seq: 0, autoPaused: false, buffering: new Map(), bufCooldown: new Map(), leaving: new Map(), fails: [],
+      members: new Map(), uploads: new Set(), subtitle: null, subtitleBytes: 0, uploadBytes: 0, activeUploads: new Set(), banned: new Set(), mode: 'everyone', bufferMode: 'smart', remoteId: null, locked: false, password: '', readyCheck: null, countdownAt: null, hostTimer: null,
+      name: '', maxMembers: 0, chatMuted: false, queue: [], suggestions: [], seq: 0, revision: 0, autoPaused: false, buffering: new Map(), bufCooldown: new Map(), leaving: new Map(), fails: [],
       brb: new Map(), brbPaused: false, vibe: 'cinema', schedule: null, remoteUntil: 0, remoteTimer: null, modeBefore: null,
       notes: [], heat: {}, rate:1, recapSeq: -1, stats: { secs: 0, reacts: 0, laugh: null, any: null, ids: new Map() } };
 }
@@ -819,7 +843,7 @@ function serializableRoom(r) {
     (v.provider === 'html5' && /^https?:\/\//.test(v.url || '') && !/[?&](token|signature|key|auth)=/i.test(v.url || ''))) ? v : null;
   return {
     code:r.code, hostClientId:r.hostClientId, authSecret:r.authSecret.toString('hex'),
-    password:r.password, locked:r.locked, mode:r.mode, name:r.name, maxMembers:r.maxMembers,
+    password:r.password, locked:r.locked, mode:r.mode, bufferMode:r.bufferMode, name:r.name, maxMembers:r.maxMembers,
     chatMuted:r.chatMuted, vibe:r.vibe, schedule:r.schedule, video:safeVideo,
     playing:false, time:safeVideo ? Math.max(0, currentTime(r)) : 0,
     seq:r.seq, rate:r.rate || 1, ids:[...r.stats.ids].slice(-100), banned:[...r.banned].slice(-100),
@@ -842,6 +866,7 @@ function recoverRooms() {
       r.locked=state.locked===true && /^[a-f0-9]{64}$/.test(state.password || '');
       r.password=r.locked ? state.password : '';
       r.mode=['everyone','host','ask'].includes(state.mode)?state.mode:'host';
+      r.bufferMode = ['smart', 'together', 'uninterrupted'].includes(state.bufferMode) ? state.bufferMode : 'smart';
       r.name=String(state.name||'').slice(0,40);
       r.maxMembers=Number.isInteger(state.maxMembers)?state.maxMembers:0;
       r.chatMuted=!!state.chatMuted;
@@ -934,6 +959,8 @@ io.on('connection', (socket) => {
     socket.emit('joined', { code, resumeToken: resumeToken(r, id) });
     r.stats.ids.set(id, socket.data.name);
     socket.emit('state', snapshot(r));
+    if (r.countdownAt) socket.emit('countdown', { startAt: r.countdownAt, time: r.time, rate: r.rate });
+    if (r.readyCheck) socket.emit('ready-prompt');
     socket.emit('chat-history', r.chatHistory.map(({ author, reactions, ...m }) => ({ ...m, mine: author === id, reactions: Object.fromEntries(Object.entries(reactions || {}).map(([k,v])=>[k,v.length])) })));
     socket.emit('subtitle', r.subtitle ? { url: mediaUrl(r, r.subtitle) } : null);
     socket.emit('heat', r.heat); socket.emit('notes', notesFor(r, id)); socket.emit('brb', brbNames(r));
@@ -954,22 +981,55 @@ io.on('connection', (socket) => {
     io.to(room).emit('chat', { system: true, msg: `${socket.data.name} started a video${r.video.name ? ': ' + r.video.name : ''}` });
   });
 
-  socket.on('control', (data = {}) => {
-    if (!room) return deny(socket);
+  socket.on('control', (data = {}, reply) => {
     const r = rooms[room];
-    if (!allowed(socket, r)) return deny(socket);
-    if (typeof data.playing !== 'boolean' || !Number.isFinite(data.time) || (data.seq !== undefined && data.seq !== r.seq)) return;
-    if (data.playing && r.brb.size) { socket.emit('state', snapshot(r)); return deny(socket, `Waiting for ${brbNames(r).join(', ')} to come back.`); }
-    r.playing = data.playing; r.time = Math.min(86400, Math.max(0, data.time)); r.at = Date.now(); r.autoPaused = false;
-    if (r.playing && r.buffering.size) bufferSync(r); // someone is still buffering: everyone waits
-    else { socket.to(room).emit('state', snapshot(r)); io.to(room).emit('waiting', []); }
+    if (!r) return;
+    const ack = () => { if (typeof reply === 'function') reply(snapshot(r)); };
+    if (!allowed(socket, r) || r.readyCheck || (data.playing && r.brb.size)) {
+      ack();
+      return deny(socket, r.readyCheck ? 'Wait for the ready check.' : r.brb.size ? 'Waiting for everyone to return.' : undefined);
+    }
+    if (!r.video || typeof data.playing !== 'boolean' || !Number.isFinite(data.time) || data.seq !== r.seq) return ack();
+    // A retry must never rewind the room or overwrite a newer action from another viewer.
+    if (data.id !== undefined) {
+      if (!Number.isSafeInteger(data.id) || data.id <= (socket.data.lastControl || 0)) return ack();
+      if (data.retry && data.base !== r.revision) return ack();
+      socket.data.lastControl = data.id;
+    }
+    r.playing = data.playing;
+    r.time = Math.min(86400, Math.max(0, data.time));
+    r.at = Date.now() + (r.playing ? START_LEAD_MS : 0);
+    r.autoPaused = r.brbPaused = false;
+    if (r.playing && r.buffering.size) bufferSync(r);
+    else {
+      publish(r, data.action === 'seek' ? 'seek' : r.playing ? 'play' : 'pause');
+      io.to(room).emit('waiting', []);
+    }
+    ack();
   });
 
   // Resync is read-only: viewers may request the authoritative state, but never change it.
   socket.on('resync', (options) => room && rooms[room] && socket.emit('state', { ...snapshot(rooms[room]), periodic: options?.periodic === true }));
+  socket.on('sync-health', data => {
+    const r = rooms[room], now = Date.now();
+    if (!r || !r.members.has(socket.id) || !data || data.seq !== r.seq) return;
+    if (socket.data.healthAt && now - socket.data.healthAt < 2000) return;
+    if (!['unknown', 'paused', 'waiting', 'drift'].includes(data.status)) return;
+    if (data.status === 'drift' && (!Number.isFinite(data.drift) || Math.abs(data.drift) > 300)) return;
+    socket.data.healthAt = now;
+    const ms = value => Number.isFinite(value) && value >= 0 && value <= 1500 ? Math.round(value) : null;
+    memberSocket(r, r.hostClientId)?.emit('sync-health', {
+      id: socket.data.clientId, seq: r.seq, status: data.status,
+      drift: data.status === 'drift' ? data.drift : null, ping: ms(data.ping), jitter: ms(data.jitter)
+    });
+  });
   socket.on('set-playback-rate', rate => {
     if(!room || !allowed(socket,rooms[room]) || ![0.5,0.75,1,1.25,1.5,2].includes(rate))return;
-    const r=rooms[room];r.rate=rate;io.to(room).emit('playback-rate',rate);
+    const r = rooms[room], now = Date.now();
+    r.time = currentTime(r, now);
+    r.at = Math.max(now, r.at);
+    r.rate = rate;
+    publish(r, 'rate');
   });
 
   socket.on('set-mode', (mode) => {
@@ -1016,18 +1076,19 @@ io.on('connection', (socket) => {
     const r = rooms[room]; if (!r.video) return deny(socket, 'Choose a video first.');
     if (r.brb.size) return deny(socket, `Waiting for ${brbNames(r).join(', ')} to come back.`);
     if (r.countdownAt) return;
+    clearBuffering(r); io.to(room).emit('waiting', []);
     r.readyCheck = { ready: new Set(), time: Math.min(86400, Math.max(0, currentTime(r))) };
     r.playing = false; r.time = r.readyCheck.time; r.at = Date.now();
-    io.to(room).emit('state', snapshot(r)); io.to(room).emit('ready-prompt'); checkReady(r);
+    publish(r, 'ready'); io.to(room).emit('ready-prompt'); checkReady(r);
   });
   socket.on('ready', () => { if (!room) return; const r = rooms[room]; if (r.readyCheck) { r.readyCheck.ready.add(socket.data.clientId); checkReady(r); } });
   socket.on('countdown-start', () => {
     if (!room || !host(socket, rooms[room])) return;
     const r = rooms[room]; if (!r.readyCheck) return;
     const startAt = Date.now() + 3500, time = r.readyCheck.time;
-    r.readyCheck = null; r.countdownAt = startAt; r.time = time; r.playing = false; r.at = Date.now();
-    io.to(room).emit('countdown', { startAt, time });
-    setTimeout(() => { if (rooms[r.code] !== r) return; r.countdownAt = null; r.time = time; r.playing = true; r.at = startAt; }, Math.max(0, startAt - Date.now()));
+    r.readyCheck = null; r.countdownAt = startAt; r.time = time; r.playing = true; r.at = startAt; r.revision++;
+    io.to(room).emit('countdown', { startAt, time, rate: r.rate || 1 });
+    setTimeout(() => { if (rooms[r.code] !== r || r.countdownAt !== startAt) return; r.countdownAt = null; bufferSync(r); }, Math.max(0, startAt - Date.now()));
   });
   socket.on('clock-ping', (sent, reply) => { if (typeof reply === 'function' && Number.isFinite(sent)) reply({ serverTime: Date.now(), sent }); });
 
@@ -1073,22 +1134,49 @@ io.on('connection', (socket) => {
   socket.on('video-ended', (data = {}) => {
     if (!room) return; const r = rooms[room];
     if (!allowed(socket, r) || !data || data.seq !== r.seq || !r.video) return;
-    if (!r.queue.length) { if (r.recapSeq !== r.seq) { r.recapSeq = r.seq; io.to(room).emit('recap', recapOf(r)); } return; }
+    if (!r.queue.length) {
+      const now = Date.now(), predicted = currentTime(r, now);
+      if (data.time !== undefined && (!Number.isFinite(data.time) || data.time < 0 ||
+          data.time > 86400 || data.time > predicted + 1.5)) return;
+      clearBuffering(r);
+      r.bufferDeadline = 0;
+      r.brbPaused = false;
+      r.time = data.time ?? predicted;
+      r.at = now;
+      r.playing = false;
+      publish(r, 'ended');
+      io.to(room).emit('waiting', []);
+      if (r.recapSeq !== r.seq) {
+        r.recapSeq = r.seq;
+        io.to(room).emit('recap', recapOf(r));
+      }
+      return;
+    }
     const next = r.queue.shift();
     setVideo(r, next.video, true); if (next.driveAuth) r.googleDriveAuth = next.driveAuth;
     announce(r, `Up next: ${next.label}`); sendQueue(r);
   });
-  socket.on('buffering', (on) => {
+  socket.on('set-buffer-mode', mode => {
+    const r = rooms[room];
+    if (!r || !host(socket, r) || !['smart', 'together', 'uninterrupted'].includes(mode) || r.bufferMode === mode) return;
+    const ids = [...r.buffering.keys()];
+    r.buffering.forEach(t => clearTimeout(t));
+    r.buffering.clear();
+    r.bufferMode = mode;
+    if (mode !== 'uninterrupted') ids.forEach(id => trackBuffering(r, id));
+    bufferSync(r);
+    broadcast(r);
+  });
+  socket.on('buffering', (payload) => {
+    const on = payload?.on ?? payload;
+    if (typeof payload === 'object' && payload?.seq !== rooms[room]?.seq) return;
     if (room && rooms[room]?.video?.driveId) return;
     if (!room || typeof on !== 'boolean') return;
     const r = rooms[room], id = socket.data.clientId;
-    if (limited(socket, 'buffering')) return;
+    if (on && (r.countdownAt || limited(socket, 'buffering'))) return;
     if (on) {
-      if (!r.video || r.buffering.has(id) || (r.bufCooldown.get(id) || 0) > Date.now()) return;
-      r.buffering.set(id, setTimeout(() => { // never let one slow viewer hold the room for long
-        if (rooms[r.code] !== r) return;
-        r.buffering.delete(id); r.bufCooldown.set(id, Date.now() + 30000); bufferSync(r);
-      }, 15000));
+      if (!r.video || r.buffering.has(id) || r.bufferMode === 'uninterrupted' || (r.bufferMode !== 'together' && (r.bufCooldown.get(id) || 0) > Date.now())) return;
+      trackBuffering(r, id);
     } else {
       if (!r.buffering.has(id)) return;
       clearTimeout(r.buffering.get(id)); r.buffering.delete(id); r.bufCooldown.set(id, Date.now() + 4000);
@@ -1231,10 +1319,10 @@ io.on('connection', (socket) => {
     const r = rooms[room], id = socket.data.clientId;
     if (limited(socket, 'brb')) return;
     if (on) {
-      if (r.brb.has(id) || !r.video) return;
+      if (r.countdownAt || r.brb.has(id) || !r.video) return;
       r.brb.set(id, setTimeout(() => { if (rooms[r.code] === r && r.brb.has(id)) endBrb(r, id, `${nameOf(r, id) || 'Someone'} is back (timed out)`); }, 15 * 60000));
       announce(r, `${socket.data.name} will be right back`);
-      if (r.playing && !r.countdownAt) { r.time = currentTime(r); r.playing = false; r.at = Date.now(); r.autoPaused = false; r.brbPaused = true; io.to(room).emit('state', snapshot(r)); }
+      if (r.playing && !r.countdownAt) { r.time = currentTime(r); r.playing = false; r.at = Date.now(); r.autoPaused = false; r.brbPaused = true; publish(r, 'brb'); }
       io.to(room).emit('brb', brbNames(r)); broadcast(r);
     } else if (r.brb.has(id)) endBrb(r, id, `${socket.data.name} is back`);
   });
@@ -1285,6 +1373,7 @@ io.on('connection', (socket) => {
     const r = rooms[room]; if (!r) return;
     r.members.delete(socket.id);
     const cid = socket.data.clientId;
+    r.readyCheck?.ready.delete(cid);
     if (r.callMembers?.delete(cid)) io.to(room).emit('call-member-left', {id:cid});
     for(const [key,request] of r.friendRequests || [])if(request.from===cid||request.to===cid)r.friendRequests.delete(key);
     if (r.remoteId === cid) endRemote(r);

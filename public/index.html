@@ -309,6 +309,9 @@ aside{border-radius:26px;display:flex;flex-direction:column;min-height:0;overflo
 .watch-options input{width:auto;accent-color:#74a9ff}
 .watch-options .hint{flex-basis:100%;margin:0;font-size:12px}
 @media(max-width:600px){#movie-chat-alerts{top:52px;right:10px;width:min(280px,calc(100% - 20px))}.watchify-chat-preview{padding:9px 11px;max-height:110px}}
+[data-sync-health]{white-space:normal;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+#settingsmodal [aria-label="Buffer policy"]{display:flex;flex-wrap:wrap;gap:4px}
+#settingsmodal [data-buffer-mode]{flex:1 1 auto;padding-inline:8px}
 </style>
 <link rel="stylesheet" href="/v2.css">
 <link rel="preload" href="/lounge-friends.jpg" as="image">
@@ -512,6 +515,7 @@ aside{border-radius:26px;display:flex;flex-direction:column;min-height:0;overflo
 <div id="settingsmodal" class="overlay hidden" role="dialog" aria-modal="true" aria-label="Room settings"><div class="panel glass settings-panel">
  <div class="settings-head"><h2>Room settings</h2><button class="ghost" id="closesettings" aria-label="Close settings">Close</button></div>
  <div class="settings-content" tabindex="0" role="region" aria-label="Room settings options">
+<section class="settings-card"><h3>Buffering</h3><div class="segments" role="group" aria-label="Buffer policy"><button type="button" data-buffer-mode="smart">Smart</button><button type="button" data-buffer-mode="together">Together</button><button type="button" data-buffer-mode="uninterrupted">Uninterrupted</button></div><p class="hint">Smart waits up to 5 seconds. Together waits for everyone to be ready. Uninterrupted keeps playing. Drive stalls only affect your device.</p></section>
   <section class="settings-card"><h3>🎮 Playback controls</h3><div class="segments" role="group" aria-label="Control mode"><button data-mode="everyone">Everyone</button><button data-mode="host">Host only</button><button data-mode="ask">Ask host</button></div><p class="hint">Choose who can play, pause and seek for everyone.</p></section>
   <section class="settings-card"><h3>🎨 Room appearance</h3><div class="vibe-grid" role="group" aria-label="Room vibe"><button data-vibe="cinema" style="--tone:#ff461c"><span class="vibe-dot"></span>Cinema</button><button data-vibe="cozy" style="--tone:#e8a54d"><span class="vibe-dot"></span>Cozy</button><button data-vibe="date" style="--tone:#ed68ae"><span class="vibe-dot"></span>Date night</button><button data-vibe="party" style="--tone:#bb56ed"><span class="vibe-dot"></span>Party</button></div></section>
   <section class="settings-card"><h3>📅 Movie night</h3><input id="schedtitle" type="text" maxlength="60" placeholder="Title, e.g. Saturday movie night" aria-label="Movie night title"><input id="schedat" type="datetime-local" aria-label="Start time"><p id="schedstatus" class="hint schedule-status hidden" role="status"></p><div class="panel-row"><button id="saveschedule" class="settings-primary">Schedule movie night</button><button id="clearschedule" class="ghost hidden">Clear schedule</button></div><p class="hint">Friends can join early and chat in the lobby before the movie starts.</p></section>
@@ -551,6 +555,7 @@ let companion = {
 };
 const stage = $('stage');
 let code = '', applying = false, cur = null, curKey = '', joined = false, curSeq = 0, bufSince = 0, bufSent = 0;
+let clockMeasuredAt = 0;
 let clientId, roomInfo = { mode: 'everyone', users: [], hostId: null, remoteId: null }, clockOffset = 0, countTimer;
 const newClientId = () => { const bytes = new Uint8Array(16); crypto.getRandomValues(bytes); return [...bytes].map((b) => b.toString(16).padStart(2, '0')).join(''); };
 try { clientId = localStorage.getItem('wp-client-id'); if (!clientId || !/^[a-f0-9-]{32,64}$/i.test(clientId)) { clientId = newClientId(); localStorage.setItem('wp-client-id', clientId); } }
@@ -567,7 +572,12 @@ const rand = () => Array.from(crypto.getRandomValues(new Uint8Array(6)), (b) => 
 function toast(t) { const el = $('toast'); el.textContent = t; el.classList.remove('hidden'); clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.add('hidden'), 4000); }
 const scripts = {};
 const loadScript = (src) => scripts[src] || (scripts[src] = new Promise((ok, no) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => { delete scripts[src]; s.remove(); no(new Error('load ' + src)); }; document.head.append(s); }));
-const autoplayMsg = () => toast('Your browser blocked autoplay. Press play once.');
+const autoplayMsg = error => {
+  if (error?.name === 'AbortError') return;
+  if (!needsGesture) toast('Tap play to start on this device.');
+  needsGesture = true;
+  $('bigplay').disabled = $('bplay').disabled = false;
+};
 const addMedia = (el) => stage.insertBefore(el, $('ui'));
 
 // ---- join ----
@@ -619,7 +629,7 @@ entryDialog.addEventListener('keydown', (event) => {
   const mode = entryDialog.dataset.mode;
   $(mode === 'profile' ? 'save-name' : mode).click();
 });
-if ($('code').value) showEntry('join');
+try { const saved = sessionStorage.getItem('wp-active-room'); if (saved && saved === $('code').value.trim().toUpperCase() && readResumeToken(saved)) code = saved; } catch {} if ($('code').value && !code) showEntry('join');
 function enter(c, create = false) {
   const name = $('name').value.trim() || 'Guest';
   c = c.trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
@@ -664,9 +674,34 @@ $('closeinvite').onclick = () => $('invitemodal').classList.add('hidden');
 $('invitemodal').onclick = (e) => { if (e.target === $('invitemodal')) $('invitemodal').classList.add('hidden'); };
 
 // ---- players: each returns { time, playing, seek, play, pause, destroy, ready } ----
-const onLocal = (playing, time) => { if (!applying && canControl() && socket.connected) socket.emit('control', { playing, time, seq: curSeq }); };
+// User controls are independent of asynchronous player callbacks, including during startup.
+let nextCommand = 0;
+function sendControl(playing, time, action = 'toggle') {
+  if (!joined || !canControl() || !socket.connected || !Number.isFinite(time)) return;
+  const command = { id: ++nextCommand, seq: curSeq, playing, time, action, base: lastRevision };
+  pendingControl = command;
+  const attempt = retry => {
+    socket.timeout(1500).emit('control', { ...command, retry }, (error, state) => {
+      if (pendingControl !== command || command.seq !== curSeq || !socket.connected) return;
+      if (error && !retry && lastRevision === command.base) return attempt(true);
+      pendingControl = null;
+      if (error || !state) socket.emit('resync');
+      else if (state.revision > lastRevision) apply(state);
+    });
+  };
+  attempt(false);
+}
+// Only native player gestures need event inference. Programmatic seeks can finish long after apply().
+function onLocal(playing, time, action = 'toggle') {
+  if (applying || pendingControl || !roomState || needsGesture) return;
+  if (action === 'toggle' && roomState.playing === playing) return;
+  if (action === 'seek' && Math.abs(time - roomState.target()) < 0.9) return;
+  sendControl(playing, time, action);
+}
 // A video finished: the server moves to the next queued video (duplicate reports are ignored by sequence number).
-const onEnded = () => { if (joined && canControl() && socket.connected) socket.emit('video-ended', { seq: curSeq }); };
+const onEnded = () => { if (joined && canControl() && socket.connected) socket.emit('video-ended', { seq: curSeq, time: cur?.time() }); };
+function driftCorrection(drift, rate) { if (!Number.isFinite(drift) || !Number.isFinite(rate) || rate <= 0) return { seek: false, rate: 1 }; const d = Math.abs(drift); if (d > 3) return { seek: true, rate }; const adjustment = d <= 0.15 ? 0 : d <= 0.5 ? 0.02 : d <= 1.5 ? 0.05 : 0.1; return { seek: false, rate: Math.max(0.25, Math.min(4, rate * (1 + Math.sign(drift) * adjustment))) }; }
+function youtubeCorrection(drift, rate, available) { const base = Number.isFinite(rate) && rate > 0 ? rate : 1; const speeds = Array.isArray(available) ? available.filter(v => Number.isFinite(v) && v > 0).sort((a, b) => a - b) : []; if (!Number.isFinite(drift)) return { seek: false, rate: base }; const d = Math.abs(drift); if (!speeds.length) return { seek: d > 1.5, rate: base }; const normal = speeds.reduce((best, v) => Math.abs(v - base) < Math.abs(best - base) ? v : best, speeds[0]); if (d > 3) return { seek: true, rate: normal }; if (d < 0.5) return { seek: false, rate: normal }; const candidates = speeds.filter(v => drift > 0 ? v > normal : v < normal); const correction = drift > 0 ? candidates[0] : candidates[candidates.length - 1]; return { seek: !correction && d > 1.5, rate: correction || normal }; }
 
 function mountHtml5(url) {
   const el = document.createElement('video');
@@ -680,7 +715,7 @@ function mountHtml5(url) {
   let hls, bad = false;
   let compatibleAudio = null, audioOffset = 0, audioSeq = 0, currentVolume = 1, currentMuted = false, currentRate = 1;
   let selectedTrack = 0, destroyed = false;
-  let fixEnabled = false, holdingVideo = false, wantsPlayback = false, localInternal = false, holdSince = 0;
+  let fixEnabled = false, holdingVideo = false, wantsPlayback = false, localInternal = false, holdSince = 0, audioStalled = false;
   const canFix = url.startsWith('/drive/');
   let recovering = false, recoveryAttempts = 0, recoveryTimer, recoveryDeadline, lastProgress = Date.now(), lastPosition = 0;
   let intendedPlay = false;
@@ -701,8 +736,8 @@ function mountHtml5(url) {
         try { el.currentTime = Math.min(position, Number.isFinite(el.duration) ? el.duration : position); } catch {}
         if (intendedPlay) el.play().catch(autoplayMsg);
         lastProgress = Date.now();
-        recoveryDeadline = setTimeout(() => { recovering = false; if (!destroyed && fixEnabled && intendedPlay) restartAudio(); }, 1200);
-      };
+      recoveryDeadline = setTimeout(() => { recovering = false; if (destroyed) return; if (joined && socket.connected) socket.emit('resync'); if (fixEnabled && intendedPlay) restartAudio(); }, 1200);
+          };
       el.addEventListener('loadedmetadata', restore, { once: true });
       recoveryDeadline = setTimeout(() => { el.removeEventListener('loadedmetadata', restore); recovering = false; }, 15000);
       el.load();
@@ -723,7 +758,7 @@ function mountHtml5(url) {
     if (!fixEnabled) return;
     wantsPlayback = holdingVideo || !el.paused;
     if (wantsPlayback) { holdingVideo = true; internalChange(() => el.pause()); }
-    stopAudio();
+    stopAudio(); audioStalled = false;
     const sequence = audioSeq, offset = Math.max(0, el.currentTime);
     audioOffset = offset;
     const audio = new Audio(); compatibleAudio = audio;
@@ -736,18 +771,20 @@ function mountHtml5(url) {
       // An audio-only network stall must not silently make the picture run
       // ahead: hold the local picture until the soundtrack resumes.
       if (!el.paused && !holdingVideo) {
-        wantsPlayback = true;
+        wantsPlayback = true; audioStalled = true;
         holdingVideo = true;
         internalChange(() => el.pause());
       }
     };
     audio.onplaying = () => {
       if (!fixEnabled || sequence !== audioSeq) return;
+      if (!intendedPlay) { holdingVideo = false; wantsPlayback = false; audioStalled = false; audio.pause(); return; }
       $('baudio').textContent = 'Audio on';
       if (holdingVideo && wantsPlayback) {
         holdingVideo = false;
         internalChange(() => { el.play().catch(autoplayMsg); });
       }
+      if (audioStalled && joined && socket.connected) socket.emit('resync'); audioStalled = false;
     };
     audio.onerror = () => {
       if (fixEnabled && sequence === audioSeq) {
@@ -779,7 +816,7 @@ function mountHtml5(url) {
   el.addEventListener('seeked', () => {
     if (localInternal || recovering) return;
     if (fixEnabled) restartAudio();
-    onLocal(wantsPlayback || !el.paused, el.currentTime);
+    if (document.pictureInPictureElement === el || el.webkitDisplayingFullscreen) onLocal(!el.paused, el.currentTime, 'seek');
   });
   el.addEventListener('ratechange', () => { currentRate = el.playbackRate; if (compatibleAudio) compatibleAudio.playbackRate = currentRate; });
   // MP3 starts at timestamp zero *relative to the requested offset*. Keep its
@@ -840,10 +877,14 @@ function mountHtml5(url) {
       }).catch(() => {}); // FFprobe is optional; keep default soundtrack if unavailable.
   });
   el.onerror = () => { if (recover() || recovering) return; toast(url.startsWith('/drive/') ? 'Google Drive could not stream this video. Allow Anyone with the link and downloads, or use Upload.' : 'This video cannot be played. For your own files, use MP4 (H.264). Phone videos in HEVC often fail.'); };
-  el.onplay = el.onpause = () => { if (!localInternal && !holdingVideo && !recovering) { if (canFix) intendedPlay = !el.paused; onLocal(!el.paused, el.currentTime); } };
+  el.onplay = el.onpause = () => {
+    if (destroyed || localInternal || holdingVideo || recovering || el.ended) return;
+    if (canFix) intendedPlay = !el.paused;
+    if (document.pictureInPictureElement === el || el.webkitDisplayingFullscreen) onLocal(!el.paused, el.currentTime);
+  };
   return { custom: true, ready, time: () => el.currentTime, playing: () => canFix ? (intendedPlay || !el.paused) : !el.paused, seek: (t) => { lastProgress = Date.now(); el.currentTime = t; },
-    drive: canFix, ahead, prebuffer, recovering: () => recovering, softSync: (target, rate) => { const drift = target - el.currentTime; if (recovering || holdingVideo || el.seeking || el.readyState < 3 || ahead() < 1) { el.playbackRate = rate; return; } if (Math.abs(drift) > 12) { el.currentTime = target; el.playbackRate = rate; } else { el.playbackRate = Math.max(0.25, Math.min(4, rate * (Math.abs(drift) < 0.8 ? 1 : drift > 0 ? 1.05 : 0.95))); } },
-    play: () => { if (canFix) { intendedPlay = true; lastProgress = Date.now(); } return el.play().catch(e => { if (canFix && e.name === 'NotAllowedError') intendedPlay = false; autoplayMsg(e); }); }, pause: () => { intendedPlay = false; el.pause(); if (canFix && recovering) onLocal(false, el.currentTime); }, destroy() { destroyed = true; clearInterval(syncTimer); clearInterval(recoveryWatch); clearTimeout(recoveryTimer); clearTimeout(recoveryDeadline); stopAudio(); hls && hls.destroy(); el.removeAttribute('src'); el.load(); el.remove(); },
+    drive: canFix, ahead, prebuffer, recovering: () => recovering, softSync: (target, rate) => { const drift = target - el.currentTime; if (recovering || holdingVideo || el.seeking || el.readyState < 3 || ahead() < 1) { el.playbackRate = rate; return; } const correction = driftCorrection(drift, rate); if (correction.seek) el.currentTime = target; el.playbackRate = correction.rate; },
+        play: () => { if (canFix) { intendedPlay = true; lastProgress = Date.now(); } return el.play().catch(e => { if (canFix && e.name === 'NotAllowedError') intendedPlay = false; if (!destroyed) autoplayMsg(e); }); }, pause: () => { intendedPlay = wantsPlayback = holdingVideo = false; el.pause(); compatibleAudio?.pause(); }, destroy() { destroyed = true; clearInterval(syncTimer); clearInterval(recoveryWatch); clearTimeout(recoveryTimer); clearTimeout(recoveryDeadline); stopAudio(); hls && hls.destroy(); el.removeAttribute('src'); el.load(); el.remove(); },
     audioFix: canFix ? setAudioFix : null,
     selectAudioTrack: canFix ? (track) => { if (!Number.isSafeInteger(track) || track < 0 || track > 31 || track === selectedTrack) return; selectedTrack = track; if (fixEnabled) restartAudio(); else setAudioFix(true, false); } : null,
     el, qualities: () => hls?.levels?.map((level,i)=>({index:i,label:(level.height||'?')+'p'})) || [], setQuality: (i)=>{ if(hls)hls.currentLevel=i; }, dur: () => el.duration || 0, vol: (v) => { currentVolume = v; el.volume = v; if (compatibleAudio) compatibleAudio.volume = v; },
@@ -865,7 +906,8 @@ function mountYouTube(id) {
     timer = setTimeout(() => fail('YouTube player timed out'), 18000);
     const make = () => { if (disposed) return; p = new YT.Player(inner, { videoId: id, width: '100%', height: '100%', playerVars: { playsinline: 1, rel: 0, controls: 0, disablekb: 1, modestbranding: 1, iv_load_policy: 3, fs: 0 },
       events: { onReady: () => { clearTimeout(timer); ok = true; res(); },
-        onStateChange: (e) => { if (e.data === 1 || e.data === 2) onLocal(e.data === 1, p.getCurrentTime()); else if (e.data === 0) onEnded(); },
+        onAutoplayBlocked: () => { if (!disposed) autoplayMsg(); },
+        onStateChange: e => { if (!disposed && e.data === 0) onEnded(); },
         onError: (e) => { const message = 'YouTube could not load this video (code ' + e.data + '). Check embedding permissions.'; toast(message); fail(message); } } }); };
     if (window.YT && YT.Player) make();
     else { window.onYouTubeIframeAPIReady = make; loadScript('https://www.youtube.com/iframe_api').catch(() => fail('Could not load YouTube.')); }
@@ -874,15 +916,20 @@ function mountYouTube(id) {
   const poll = setInterval(() => {
     if (!ok) return;
     const c = p.getCurrentTime(), pl = p.getPlayerState() === 1;
-    const exp = last.t + (last.pl ? (Date.now() - last.at) / 1000 : 0);
-    if (Math.abs(c - exp) > 1.5) onLocal(pl, c);
-    last = { t: c, at: Date.now(), pl };
+    const exp = last.t + (last.pl ? (Date.now() - last.at) / 1000 * (last.rate || 1) : 0);
+    // With native controls disabled, a jump can be buffering or a background tab waking up.
+    // Ask the room for its timeline instead of turning that jump into a seek for everyone.
+    if (Math.abs(c - exp) > 1.5 && !applying && !pendingControl && joined && socket.connected)
+      socket.emit('resync', { periodic: true });
+    last = { t: c, at: Date.now(), pl, rate: p.getPlaybackRate() };
   }, 500);
   return { custom: true, ready, time: () => (ok ? p.getCurrentTime() : 0), playing: () => ok && p.getPlayerState() === 1,
     seek: (t) => ok && p.seekTo(t, true), play: () => ok && p.playVideo(), pause: () => ok && p.pauseVideo(),
     destroy() { disposed = true; clearTimeout(timer); clearInterval(poll); ro.disconnect(); try { p.destroy(); } catch (e) {} holder.remove(); },
     dur: () => (ok ? p.getDuration() : 0), vol: (v) => ok && p.setVolume(v * 100), mute: (m) => ok && (m ? p.mute() : p.unMute()),
-    rate: (r) => ok && p.setPlaybackRate(r), buffered: () => (ok ? p.getVideoLoadedFraction() : 0),
+    rates: () => ok ? p.getAvailablePlaybackRates() : [1],
+    rate: r => { if (ok && p.getAvailablePlaybackRates().includes(r) && p.getPlaybackRate() !== r) p.setPlaybackRate(r); }, buffered: () => (ok ? p.getVideoLoadedFraction() : 0),
+    softSync: (target, rate) => { if (!ok) return; const fix = youtubeCorrection(target - p.getCurrentTime(), rate, p.getAvailablePlaybackRates()); if (fix.seek) p.seekTo(target, true); if (p.getPlaybackRate() !== fix.rate) p.setPlaybackRate(fix.rate); },
     buffering: () => ok && p.getPlayerState() === 3, title: () => (ok && p.getVideoData ? p.getVideoData().title : '') };
 }
 
@@ -895,7 +942,7 @@ function mountVimeo(id) {
     p.on('timeupdate', (d) => (t = d.seconds));
     p.on('play', (d) => { pl = true; t = d.seconds; onLocal(true, t); });
     p.on('pause', (d) => { pl = false; t = d.seconds; onLocal(false, t); });
-    p.on('seeked', (d) => { t = d.seconds; onLocal(pl, t); });
+    p.on('seeked', (d) => { t = d.seconds; onLocal(pl, t, 'seek'); });
     p.on('ended', onEnded);
     return p.ready();
   });
@@ -929,52 +976,110 @@ function updateSubtitles() {
 }
 socket.on('subtitle', (info) => { subtitleInfo = info; updateSubtitles(); });
 
-let applyRevision = 0, applyTimer;
-async function apply(s) {
-  const revision = ++applyRevision;
+let applyRevision = 0, applyTimer, cancelWait, lastRevision = -1;
+let roomState = null, pendingControl = null, needsGesture = false;
+function cancelScheduledPlay() {
   clearTimeout(applyTimer);
-  applying = true; if (Number.isFinite(s.seq)) curSeq = s.seq;
+  cancelWait?.();
+  cancelWait = null;
+}
+async function apply(s) {
+  if (s.revision < lastRevision || (s.periodic && (applying || pendingControl))) return;
+  if (Number.isSafeInteger(s.revision)) lastRevision = s.revision;
+  const revision = ++applyRevision, receivedAt = Date.now();
+  cancelScheduledPlay();
+  const newVideo = Number.isFinite(s.seq) && curSeq !== s.seq;
+  if (Number.isFinite(s.seq)) curSeq = s.seq;
+  const rate = Number.isFinite(s.rate) && s.rate > 0 ? s.rate : 1;
+  const calibrated = () => typeof clockMeasuredAt !== 'undefined' && clockMeasuredAt && Date.now() - clockMeasuredAt < 60000;
+  const start = s.startAt ?? s.serverAt;
+  const remaining = () => {
+    if (!Number.isFinite(start)) return 0;
+    if (calibrated()) return start - Date.now() - clockOffset;
+    return Math.max(0, start - s.serverAt) - (Date.now() - receivedAt);
+  };
+  const target = () => s.time + (s.playing ? Math.max(0, -remaining()) * rate / 1000 : 0);
+  roomState = { playing: s.playing, target };
+  applying = true;
   try {
     if (s.video) {
       const key = JSON.stringify(s.video);
-      if (key !== curKey) {
+      if (newVideo || key !== curKey) {
+        pendingControl = null; needsGesture = false;
         curKey = key; subtitleInfo = null; bufSince = bufSent = 0; lastT = null; glowBlocked = false;
-        cur && cur.destroy(); cur = null; $('empty').classList.add('hidden');
+        cur?.destroy(); cur = null; $('empty').classList.add('hidden');
         cur = mount(s.video); setupUI(s.video);
       }
     }
     const player = cur;
-    if (player) {
-      await player.ready;
-      if (revision !== applyRevision || player !== cur) return;
-      updateSubtitles();
-      if (custom) applyAudio();
-      const elapsed = s.playing && Number.isFinite(s.serverAt) && typeof clockOffset === 'number' ? Math.max(0, Math.min(30, (Date.now() + clockOffset - s.serverAt) / 1000)) : 0;
-      const target = s.time + elapsed;
-      if (player.drive && s.periodic && s.playing && player.playing()) { player.softSync(target, Number.isFinite(s.rate) ? s.rate : 1); return; }
-      if (Math.abs(player.time() - target) > 0.8) player.seek(target);
-      if (s.playing && !player.playing()) { if (player.drive) await player.prebuffer(() => revision === applyRevision && player === cur); if (revision !== applyRevision || player !== cur) return; await player.play(); }
-      if (!s.playing && player.playing()) player.pause();
-      if (Number.isFinite(s.rate) && typeof player.rate === 'function') player.rate(s.rate);
+    if (!player) return;
+    const active = () => revision === applyRevision && player === cur;
+    await player.ready;
+    if (!active()) return;
+    if (!s.periodic) { updateSubtitles(); if (custom) applyAudio(); }
+    if (typeof speeds !== 'undefined' && speeds.includes(rate)) {
+      speedI = speeds.indexOf(rate); $('bspeed').textContent = rate + '×';
     }
+    if (s.periodic) {
+      const drift = player.time() - target();
+      const status = !s.playing ? 'paused' : !player.playing() || player.buffering?.() ? 'waiting'
+        : calibrated() && Number.isFinite(drift) && Math.abs(drift) <= 300 ? 'drift' : 'unknown';
+      socket.emit('sync-health', { seq: s.seq, status, drift: status === 'drift' ? drift : null,
+        ping: calibrated() && typeof pingMs === 'number' ? pingMs : null,
+        jitter: calibrated() && typeof jitterMs === 'number' ? jitterMs : null });
+      if (s.playing && (needsGesture || player.buffering?.())) return;
+      if (player.softSync && s.playing && player.playing() && remaining() <= 0) {
+        player.softSync(target(), rate);
+        return;
+      }
+    }
+    const scheduled = s.playing && remaining() > 0;
+    if ((!s.playing || scheduled) && (player.playing() || player.buffering?.())) player.pause();
+    if (!s.playing && needsGesture) { needsGesture = false; updatePermissions(); }
+    const align = threshold => {
+      const position = target();
+      if (Math.abs(player.time() - position) > threshold) player.seek(position);
+    };
+    align(s.periodic ? 0.8 : 0.12);
+    player.rate?.(rate);
+    if (!s.playing || (!scheduled && player.playing())) return;
+    if (player.drive) await player.prebuffer(active);
+    if (!active()) return;
+    const wait = remaining();
+    if (wait > 0) await new Promise(resolve => {
+      cancelWait = resolve;
+      applyTimer = setTimeout(resolve, Math.min(wait, 5000));
+    });
+    if (!active()) return;
+    cancelWait = null;
+    if (player.drive || (scheduled && remaining() < -120)) align(0.2);
+    await player.play();
   } catch (error) {
     if (revision === applyRevision) {
-      cur && cur.destroy(); cur = null; curKey = '';
+      cur?.destroy(); cur = null; curKey = '';
       toast('Could not load this video. Check the link and press Resync to retry.');
     }
   } finally {
-    if (revision === applyRevision) applyTimer = setTimeout(() => (applying = false), 800);
+    if (revision === applyRevision) applying = false;
   }
 }
 socket.on('state', apply);
+socket.on('disconnect', () => {
+  ++applyRevision; ++clockSyncGeneration; cancelScheduledPlay(); clearInterval(countTimer);
+  $('countnumber').classList.add('hidden');
+  pendingControl = roomState = null; lastRevision = -1;
+  pingMs = jitterMs = null;
+  applying = false; clockMeasuredAt = bufSince = bufSent = 0;
+});
 // Periodic read-only correction for viewers; never sends a playback command.
-setInterval(() => { if (joined && socket.connected && cur && !applying && !dragging && !document.hidden && (!isHost() || cur.drive)) socket.emit('resync', { periodic: true }); }, 8000);
+setInterval(() => { if (joined && socket.connected && cur && !applying && !dragging && !document.hidden) socket.emit('resync', { periodic: true }); }, 3000);
 $('resync').onclick = () => socket.emit('resync');
-socket.on('connect', () => { if (code) { joined = false; socket.emit('join', { code, user: $('name').value.trim() || 'Guest', clientId, password: $('password').value, create: false, resumeToken: readResumeToken(code) }); } syncClock(); });
-socket.on('joined', (session) => {
+  let connectHandled = false; function onConnected() { if (!code || connectHandled) return; connectHandled = true; joined = false; socket.emit('join', { code, user: $('name').value.trim() || 'Guest', clientId, password: $('password').value, create: false, resumeToken: readResumeToken(code) }); syncClock(); } socket.on('disconnect', () => { connectHandled = false; }); socket.on('connect', onConnected); setTimeout(() => { if (socket.connected) onConnected(); }, 0);
+  ['join-error', 'kicked', 'room-ended'].forEach(event => socket.on(event, () => { try { sessionStorage.removeItem('wp-active-room'); } catch {} })); socket.on('joined', (session) => {
   if (session?.code !== code || !session.resumeToken) return;
+  if (!connectHandled) { connectHandled = true; syncClock(); }
   resumeTokens.set(code, session.resumeToken);
-  try { localStorage.setItem('wp-resume-' + code, session.resumeToken); } catch {}
+  try { localStorage.setItem('wp-resume-' + code, session.resumeToken); sessionStorage.setItem('wp-active-room', code); } catch {}
   entryDialog.close();
   document.querySelector('meta[name="theme-color"]').content = '#101113';
   joined = true; location.hash = code; $('roomcode').textContent = code; $('home').classList.add('hidden'); $('room').classList.remove('hidden'); });
@@ -984,13 +1089,47 @@ socket.on('remote-result', toast);
 socket.on('kicked', () => { code = ''; joined = false; $('settingsmodal').classList.add('hidden'); $('readymodal').classList.add('hidden'); $('kickmodal').classList.remove('hidden'); });
 socket.on('room-ended', (reason) => { alert(reason + '\nRoom data and uploaded videos have been removed.'); code = ''; joined = false; location.hash = ''; location.reload(); });
 $('endparty').onclick = () => { if (isHost() && confirm('End this watch party for everyone? The room and all uploaded videos will be deleted.')) socket.emit('end-party'); };
-$('gohome').onclick = () => { location.hash = ''; location.reload(); };
+$('gohome').onclick = () => { try { sessionStorage.removeItem('wp-active-room'); } catch {} location.hash = ''; location.reload(); };
+let clockSyncGeneration = 0, pingMs = null, jitterMs = null;
 function syncClock() {
-  const samples = []; let i = 0;
-  const next = () => { if (i++ >= 5) { if (samples.length) clockOffset = samples.sort((a,b) => a-b)[Math.floor(samples.length / 2)]; return; }
-    const t = Date.now(); socket.timeout(1500).emit('clock-ping', t, (err, data) => { if (!err && data && Number.isFinite(data.serverTime)) samples.push(data.serverTime - (t + Date.now()) / 2); setTimeout(next, 120); });
-  }; next();
+  const generation = ++clockSyncGeneration, samples = [];
+  let count = 0;
+  function next() {
+    if (generation !== clockSyncGeneration || !socket.connected || document.hidden) return;
+    if (count++ === 5) {
+      if (!samples.length) return;
+      samples.sort((a, b) => a.rtt - b.rtt);
+      const offsets = samples.slice(0, 3).map(sample => sample.offset).sort((a, b) => a - b);
+      const oldOffset = clockOffset;
+      clockOffset = offsets[Math.floor(offsets.length / 2)];
+      pingMs = Math.round(samples[Math.floor(samples.length / 2)].rtt);
+      jitterMs = Math.round(samples.reduce((sum, x) => sum + Math.abs(x.rtt - pingMs), 0) / samples.length);
+      clockMeasuredAt = Date.now();
+      if (cur && joined && !pendingControl && Math.abs(clockOffset - oldOffset) > 100) socket.emit('resync');
+      return;
+    }
+    const sent = Date.now(), start = performance.now();
+    socket.timeout(1500).emit('clock-ping', sent, (err, data) => {
+      if (generation !== clockSyncGeneration || !socket.connected) return;
+      const now = Date.now(), rtt = performance.now() - start;
+      if (!err && Number.isFinite(data?.serverTime) && rtt <= 1500 && Math.abs(now - sent - rtt) < 100) {
+        const offset = data.serverTime - (sent + now) / 2;
+        samples.push({ offset, rtt });
+        if (!clockMeasuredAt) {
+          clockOffset = offset;
+          clockMeasuredAt = now;
+          if (cur && joined && !pendingControl && roomState?.playing) socket.emit('resync');
+        }
+      }
+      setTimeout(next, 120);
+    });
+  }
+  next();
 }
+setInterval(() => { if (joined && socket.connected && !document.hidden) syncClock(); }, 20000);
+document.addEventListener('visibilitychange', () => { if (joined && socket.connected && !document.hidden) syncClock(); });
+if (navigator.connection && navigator.connection.addEventListener) navigator.connection.addEventListener('change', () => { if (joined && socket.connected && !document.hidden) syncClock(); });
+
 function updatePermissions() {
   const permitted = canControl();
   const muted = !!roomInfo.chatMuted && !isHost();
@@ -998,6 +1137,7 @@ function updatePermissions() {
   $('chatin').placeholder = muted ? 'Chat is muted by the host' : 'Message';
   $('endparty').classList.toggle('hidden', !isHost());
   ['bigplay', 'bplay', 'bback', 'bfwd', 'load', 'pick'].forEach((id) => { $(id).disabled = !permitted; });
+  if (needsGesture) $('bigplay').disabled = $('bplay').disabled = false;
   $('seek').setAttribute('aria-disabled', String(!permitted));
   $('seek').style.opacity = permitted ? '' : '.45';
   $('url').disabled = !permitted;
@@ -1027,6 +1167,28 @@ function renderUsers() {
     el.append(wrap);
   });
 }
+const syncReports = new Map();
+function renderSyncHealth() {
+  document.querySelectorAll('[data-sync-health]').forEach(el => {
+    const h = syncReports.get(el.dataset.syncHealth);
+    if (!h || h.seq !== curSeq || Date.now() - h.receivedAt > 12000) {
+      el.textContent = 'Sync unknown';
+      return;
+    }
+    const ms = Math.round(h.drift * 1000);
+    const status = h.status === 'drift' ? Math.abs(ms) <= 150 ? 'Synced' : ms > 0 ? 'Ahead' : 'Behind'
+      : { paused: 'Paused', waiting: 'Waiting', unknown: 'Sync unknown' }[h.status];
+    const drift = h.status === 'drift' ? ' · ~' + Math.abs(ms) + ' ms' : '';
+    el.textContent = status + drift + (h.ping == null ? '' : ' · Ping ' + h.ping + ' ms');
+    el.title = h.jitter == null ? '' : 'Estimated network jitter ' + h.jitter + ' ms';
+  });
+}
+socket.on('sync-health', h => {
+  if (!isHost() || !h || h.seq !== curSeq || !roomInfo.users.some(m => m.id === h.id)) return;
+  syncReports.set(h.id, { ...h, receivedAt: Date.now() });
+  renderSyncHealth();
+});
+socket.on('joined', () => syncReports.clear()); setInterval(renderSyncHealth, 3000);
 function renderMemberTools() {
   const el = $('membertools'); el.textContent = '';
   roomInfo.users.forEach((m, index) => {
@@ -1039,6 +1201,7 @@ function renderMemberTools() {
     name.append(number, document.createTextNode(m.name));
     const role = document.createElement('span'); role.className = 'member-role'; role.textContent = m.host ? 'Host' : m.remote ? 'Remote control' : 'Member';
     identity.append(name, role); row.append(identity);
+    if (isHost()) { const health = document.createElement('span'); health.className = 'member-role'; health.dataset.syncHealth = m.id; health.textContent = 'Sync: unknown'; identity.append(health); }
     if (!m.host) {
       const manage = document.createElement('details'); manage.className = 'member-manage';
       const summary = document.createElement('summary'); summary.textContent = 'Manage'; summary.setAttribute('aria-label', `Manage ${m.name}`); manage.append(summary);
@@ -1056,8 +1219,11 @@ function renderMemberTools() {
   });
 }
 socket.on('room-info', (info) => {
+  if (roomInfo.bufferMode !== info.bufferMode && info.bufferMode === 'uninterrupted') bufSent = bufSince = 0;
   roomInfo = info; updatePermissions(); renderUsers(); renderMemberTools(); renderRoomMeta(); renderQueue(); applyVibe(info.vibe); renderChips(); renderSchedForm();
   document.querySelectorAll('[data-mode]').forEach((b) => { b.classList.toggle('active', b.dataset.mode === info.mode); b.setAttribute('aria-pressed', String(b.dataset.mode === info.mode)); });
+  renderSyncHealth();
+  document.querySelectorAll('[data-buffer-mode]').forEach(b => { const active = b.dataset.bufferMode === (info.bufferMode || 'smart'); b.classList.toggle('active', active); b.setAttribute('aria-pressed', String(active)); });
   $('roomlock').checked = info.locked;
   updateLockFields();
   if (!isHost()) $('settingsmodal').classList.add('hidden');
@@ -1076,6 +1242,7 @@ $('saveroom').onclick = () => {
 $('chatmute').onchange = () => socket.emit('set-chat-muted', $('chatmute').checked);
 $('clearchat').onclick = () => { if (confirm('Clear the chat for everyone?')) socket.emit('clear-chat'); };
 document.querySelectorAll('[data-mode]').forEach((b) => b.onclick = () => socket.emit('set-mode', b.dataset.mode));
+document.querySelectorAll('[data-buffer-mode]').forEach(b => b.onclick = () => socket.emit('set-buffer-mode', b.dataset.bufferMode));
 $('settings').onclick = () => { updateLockFields(); renderSchedForm(); $('settingsmodal').classList.remove('hidden'); };
 $('closesettings').onclick = () => $('settingsmodal').classList.add('hidden');
 $('settingsmodal').onclick = (e) => { if (e.target === $('settingsmodal')) $('settingsmodal').classList.add('hidden'); };
@@ -1093,15 +1260,15 @@ socket.on('ready-prompt', () => { $('imready').disabled = false; $('imready').te
 $('imready').onclick = () => { socket.emit('ready'); $('imready').disabled = true; $('imready').textContent = 'Ready confirmed'; };
 socket.on('ready-status', ({ ready, total }) => { $('readystatus').textContent = `${ready.length}/${total} ready`; $('begincount').textContent = ready.length === total ? 'Start' : 'Start anyway'; });
 $('begincount').onclick = () => socket.emit('countdown-start');
-socket.on('countdown', ({ startAt, time }) => {
+socket.on('countdown', ({ startAt, time, rate }) => {
   $('readymodal').classList.add('hidden'); clearInterval(countTimer);
-  applying = true; if (cur) { cur.pause(); cur.seek(time); }
+  clearTimeout(applyTimer); const countdownRevision = ++applyRevision; applying = true; if (cur) { cur.pause(); cur.seek(time); }
   const draw = () => {
-    const remaining = startAt - (Date.now() + clockOffset);
-    if (remaining <= 0) { clearInterval(countTimer); $('countnumber').classList.add('hidden'); if (cur) { cur.seek(time); cur.play(); } setTimeout(() => { applying = false; }, 900); return; }
-    const n = Math.min(3, Math.max(1, Math.ceil(remaining / 1000)));
+    if (countdownRevision !== applyRevision) { clearInterval(countTimer); $('countnumber').classList.add('hidden'); return; } const remaining = startAt - (Date.now() + clockOffset);
+    if (remaining <= 0) { clearInterval(countTimer); $('countnumber').classList.add('hidden'); const playbackRate = Number.isFinite(rate) && rate > 0 ? rate : 1; apply({ playing: true, time: time + Math.max(0, -remaining) * playbackRate / 1000, serverAt: Date.now() + (typeof clockOffset === 'number' ? clockOffset : 0), rate: playbackRate }); return; }
+        const n = Math.min(3, Math.max(1, Math.ceil(remaining / 1000)));
     $('countnumber').classList.remove('hidden'); $('countnumber').firstElementChild.textContent = n;
-  }; draw(); countTimer = setInterval(draw, 40);
+  }; countTimer = setInterval(draw, 40); draw();
 });
 
 // ---- custom player UI ----
@@ -1172,8 +1339,23 @@ document.addEventListener('pointerdown', (e) => { if (!ctrlEl.contains(e.target)
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closePlayerMore(); });
 ['mousemove', 'touchstart', 'keydown'].forEach((ev) => stage.addEventListener(ev, wake, { passive: true }));
 
-const toggle = () => { if (cur && custom && canControl()) (cur.playing() ? cur.pause() : cur.play()); };
-const userSeek = (t) => { if (!cur || !canControl()) return; const d = cur.dur() || Infinity; t = Math.min(Math.max(0, t), d); cur.seek(t); onLocal(cur.playing(), t); };
+function toggle() {
+  if (!cur || !custom) return;
+  if (needsGesture && roomState?.playing) {
+    needsGesture = false;
+    const position = roomState.target();
+    if (Math.abs(cur.time() - position) > 0.15) cur.seek(position);
+    cur.play(); updatePermissions();
+    return;
+  }
+  const playing = pendingControl?.playing ?? roomState?.playing ?? cur.playing();
+  sendControl(!playing, pendingControl?.time ?? cur.time());
+}
+function userSeek(t) {
+  if (!cur || !canControl()) return;
+  const time = Math.min(Math.max(0, t), cur.dur() || Infinity);
+  sendControl(pendingControl?.playing ?? roomState?.playing ?? cur.playing(), time, 'seek');
+}
 const fsEl = () => document.fullscreenElement || document.webkitFullscreenElement;
 const isIPhone = /iPhone|iPod/.test(navigator.userAgent);
 let fauxFs = false;
@@ -1220,8 +1402,13 @@ $('bback').onclick = () => userSeek(cur.time() - 10);
 $('bfwd').onclick = () => userSeek(cur.time() + 10);
 $('bmute').onclick = () => { muted = !muted; if (!muted && vol === 0) vol = 0.6; applyAudio(); };
 $('vol').oninput = (e) => { vol = Number(e.target.value); muted = vol === 0; applyAudio(); };
-$('bspeed').onclick = () => { if (!cur?.rate || !canControl()) return; speedI = (speedI + 1) % speeds.length; cur.rate(speeds[speedI]); $('bspeed').textContent = speeds[speedI] + '×'; socket.emit('set-playback-rate',speeds[speedI]); };
-socket.on('playback-rate', rate => { if (!speeds.includes(rate)) return; speedI = speeds.indexOf(rate); $('bspeed').textContent = rate + '×'; if (cur?.rate) cur.rate(rate); });
+$('bspeed').onclick = () => {
+  if (!cur?.rate || !canControl() || !socket.connected) return;
+  const options = cur.rates ? speeds.filter(r => cur.rates().includes(r)) : speeds;
+  if (options.length < 2) return toast('Only normal speed is available for this video.');
+  const next = options[(options.indexOf(speeds[speedI]) + 1) % options.length];
+  socket.emit('set-playback-rate', next);
+};
 $('audiotrack').onchange = (e) => { if (cur?.selectAudioTrack) { cur.selectAudioTrack(Number(e.target.value)); toast('Switching audio language…'); } };
 $('bpip').onclick = () => companion.miniPlayer();
 $('bcc').onclick = () => { updateSubtitles(); $('subtitlemodal').classList.remove('hidden'); };
@@ -1540,13 +1727,13 @@ socket.on('waiting', (names) => {
 // Report our own stalls: after 1.5s of buffering tell the room, and say when we have enough data again.
 const bufferAhead = () => cur.drive ? cur.ahead() : (cur.buffered() || 0) * (cur.dur() || 0) - cur.time();
 setInterval(() => {
-  if (!cur || !custom || !joined || !socket.connected || cur.drive) return;
+  if (!cur || !custom || !joined || !socket.connected || cur.drive || roomInfo.bufferMode === 'uninterrupted') return;
   const now = Date.now();
   if (!bufSent) {
-    if (cur.buffering()) { bufSince = bufSince || now; if (now - bufSince > 1500) { bufSent = now; socket.emit('buffering', true); } } else bufSince = 0;
+    if (roomState?.playing && !needsGesture && cur.buffering()) { bufSince = bufSince || now; if (now - bufSince > 1500) { bufSent = now; socket.emit('buffering', { on: true, seq: curSeq }); } } else bufSince = 0;
   } else {
-    const enough = !cur.buffering() && (bufferAhead() >= 3 || cur.buffered() > 0.995);
-    if (enough || now - bufSent > 12000) { bufSent = 0; bufSince = 0; socket.emit('buffering', false); }
+    const enough = !cur.buffering() && (cur.el ? cur.el.readyState >= 3 : bufferAhead() >= 1 || cur.buffered() > 0.995);
+    if (enough || (roomInfo.bufferMode !== 'together' && now - bufSent > 5500)) { bufSent = 0; bufSince = 0; socket.emit('buffering', { on: false, seq: curSeq }); }
   }
 }, 500);
 

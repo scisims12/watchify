@@ -4,7 +4,8 @@ const fs = require('node:fs');
 const vm = require('node:vm');
 const path = require('node:path');
 
-function harness() {
+function harness(timers = {}) {
+
   const routes = new Map();
   const app = { use() {}, set() {}, get(p, ...f) { routes.set('GET ' + p, f.at(-1)); }, post(p, ...f) { routes.set('POST ' + p, f.at(-1)); } };
   const express = Object.assign(() => app, { static() {}, json() {} });
@@ -26,11 +27,11 @@ function harness() {
       return require(n);
     },
     __dirname: path.join(__dirname, '..'), Buffer, URL, URLSearchParams, AbortSignal, console,
-    process: { env: {}, on() {} }, setInterval: noopTimer, setTimeout: noopTimer, clearTimeout() {},
+    process: { env: {}, on() {} }, setInterval: noopTimer, setTimeout: timers.setTimeout || noopTimer, clearTimeout() {},
     fetch: async () => ({ ok: true, json: async () => ({ id: 'abcdefghijk', mimeType: 'video/mp4', name: 'movie' }) })
   });
   vm.runInContext(fs.readFileSync(path.join(__dirname, '../server.js'), 'utf8') +
-    '\nthis.api = { io, rooms, destroyRoom, googleSessions };', context);
+    '\nthis.api = { io, rooms, destroyRoom, googleSessions, currentTime };', context);
   const api = context.api;
   let count = 0;
   function connect() {
@@ -182,4 +183,78 @@ test('room password uses a keyed digest and validates guests', () => {
   assert.match(guest.last('join-error'),/Incorrect/);
   guest.send('join',{code:'MOVIE1',clientId:'d'.repeat(32),create:false,password:'private-room'});
   assert.equal(guest.last('joined').code,'MOVIE1');
+});
+test('authoritative timeline follows the playback rate and stays fixed while paused', () => { const h = harness(); assert.equal(h.currentTime({ time: 5, at: 1000, playing: true, rate: 2 }, 2500), 8); assert.equal(h.currentTime({ time: 5, at: 1000, playing: false, rate: 2 }, 2500), 5); });
+test('rate changes rebase the playing timeline without a jump', () => { const h = harness(), host = create(h), room = h.rooms.MOVIE1; room.time = 10; room.at = Date.now() - 2000; room.playing = true; room.rate = 1; const oldAt = room.at; host.send('set-playback-rate', 2); assert.equal(room.rate, 2); assert.equal(room.time, 10 + (room.at - oldAt) / 1000); assert.equal(h.currentTime(room, room.at + 1000), room.time + 2); });
+test('rate changes while paused preserve position', () => { const h = harness(), host = create(h), room = h.rooms.MOVIE1; room.time = 42; room.at = Date.now() - 2000; room.playing = false; host.send('set-playback-rate', 0.5); assert.equal(room.rate, 0.5); assert.equal(room.time, 42); assert.equal(h.currentTime(room, room.at + 1000), 42); });
+test('a single slow viewer is released after five seconds', () => { const timers = []; const h = harness({ setTimeout: (fn, delay) => { const t = { fn, delay, unref() {} }; timers.push(t); return t; } }); const host = create(h), room = h.rooms.MOVIE1; room.video = { provider: 'youtube', id: 'dQw4w9WgXcQ' }; room.playing = true; host.send('buffering', true); assert.equal(room.autoPaused, true); assert.equal(room.playing, false); const timer = timers.find(t => t.delay === 5000); assert.ok(timer); timer.fn(); assert.equal(room.buffering.size, 0); assert.equal(room.autoPaused, false); assert.equal(room.playing, true); });
+test('overlapping stalls share the first five-second deadline', () => { const timers = []; const h = harness({ setTimeout: (fn, delay) => { const t = { fn, delay, unref() {} }; timers.push(t); return t; } }); const host = create(h), guest = h.connect(); guest.send('join', { code: 'MOVIE1', clientId: 'b'.repeat(32), create: false, user: 'Guest' }); const room = h.rooms.MOVIE1; room.video = { provider: 'youtube', id: 'dQw4w9WgXcQ' }; room.playing = true; timers.length = 0; let now = Date.now(); h.context.Date = { now: () => now }; host.send('buffering', true); now += 4000; guest.send('buffering', true); assert.deepEqual(timers.map(t => t.delay), [5000, 1000]); now += 1000; timers[0].fn(); assert.equal(room.playing, false); timers[1].fn(); assert.equal(room.playing, true); });
+test('together buffering waits for readiness and only the host can change policy', () => { const timers = []; const h = harness({ setTimeout: (fn, delay) => { const t = { fn, delay, unref() {} }; timers.push(t); return t; } }); const host = create(h), guest = h.connect(); guest.send('join', { code: 'MOVIE1', clientId: 'b'.repeat(32), create: false, user: 'Guest' }); const room = h.rooms.MOVIE1; room.video = { provider: 'youtube', id: 'dQw4w9WgXcQ' }; room.playing = true; timers.length = 0; guest.send('set-buffer-mode', 'together'); assert.equal(room.bufferMode || 'smart', 'smart'); host.send('set-buffer-mode', 'together'); assert.equal(room.bufferMode, 'together'); guest.send('buffering', true); assert.equal(room.playing, false); assert.equal(room.buffering.size, 1); assert.equal(timers.length, 0); guest.send('buffering', false); assert.equal(room.playing, true); assert.equal(room.buffering.size, 0); });
+test('switching policies updates an active wait', () => { const timers = []; const h = harness({ setTimeout: (fn, delay) => { const t = { fn, delay, unref() {} }; timers.push(t); return t; } }); const host = create(h), room = h.rooms.MOVIE1; room.video = { provider: 'youtube', id: 'dQw4w9WgXcQ' }; room.playing = true; timers.length = 0; host.send('set-buffer-mode', 'together'); host.send('buffering', true); assert.equal(room.playing, false); host.send('set-buffer-mode', 'uninterrupted'); assert.equal(room.playing, true); assert.equal(room.buffering.size, 0); host.send('buffering', true); assert.equal(room.playing, true); host.send('set-buffer-mode', 'together'); host.send('buffering', true); assert.equal(room.playing, false); host.send('set-buffer-mode', 'smart'); const timer = timers.find(t => t.delay === 5000); assert.ok(timer); timer.fn(); assert.equal(room.playing, true); assert.equal(room.buffering.size, 0); });
+test('smart timeout prevents a new viewer from immediately re-pausing the room', () => { const timers = []; const h = harness({ setTimeout: (fn, delay) => { const t = { fn, delay, unref() {} }; timers.push(t); return t; } }); const host = create(h), guest = h.connect(); guest.send('join', { code: 'MOVIE1', clientId: 'b'.repeat(32), create: false, user: 'Guest' }); const room = h.rooms.MOVIE1; room.video = { provider: 'youtube', id: 'dQw4w9WgXcQ' }; room.playing = true; timers.length = 0; let now = Date.now(); h.context.Date = { now: () => now }; host.send('buffering', true); assert.equal(room.playing, false); now += 5000; timers[0].fn(); assert.equal(room.playing, true); guest.send('buffering', true); assert.equal(room.playing, true); assert.equal(room.buffering.size, 0); assert.equal(timers.length, 1); now += 30001; guest.send('buffering', true); assert.equal(room.playing, false); assert.equal(timers.length, 2); });
+test('sync health is validated, rate-limited and sent only to the host', () => { const h = harness(), host = create(h), guest = h.connect(), other = h.connect(), outsider = h.connect(), id = 'b'.repeat(32); guest.send('join', { code: 'MOVIE1', clientId: id, create: false, user: 'Guest' }); other.send('join', { code: 'MOVIE1', clientId: 'c'.repeat(32), create: false, user: 'Other' }); const seq = h.rooms.MOVIE1.seq; outsider.send('sync-health', { seq, status: 'drift', drift: 0 }); guest.send('sync-health', { seq: seq + 1, status: 'drift', drift: 0 }); guest.send('sync-health', { seq, status: 'drift', drift: Infinity }); assert.equal(host.last('sync-health'), undefined); guest.send('sync-health', { seq, status: 'drift', drift: 0.2, id: 'forged' }); assert.equal(host.last('sync-health').id, id); assert.equal(host.last('sync-health').drift, 0.2); assert.equal(other.last('sync-health'), undefined); guest.send('sync-health', { seq, status: 'unknown' }); assert.equal(host.output.filter(x => x[0] === 'sync-health').length, 1); guest.data.healthAt = 0; guest.send('sync-health', { seq, status: 'unknown' }); assert.equal(host.last('sync-health').status, 'unknown'); });
+test('finish with empty queue freezes the timeline and ignores stale ends', () => { const h = harness(), host = create(h), room = h.rooms.MOVIE1, events = []; h.io.to = () => ({ emit: (name, value) => events.push([name, value]) }); room.video = { provider: 'html5', url: 'https://example.com/test.mp4' }; room.seq = 7; room.time = 9.8; room.at = Date.now(); room.playing = false; room.autoPaused = true; room.buffering.set('slow', null); host.send('video-ended', { seq: 7, time: 10 }); assert.equal(room.time, 10); assert.equal(room.playing, false); assert.equal(room.autoPaused, false); assert.equal(room.buffering.size, 0); assert.equal(events.find(x => x[0] === 'state')[1].playing, false); assert.equal(events.filter(x => x[0] === 'recap').length, 1); host.send('video-ended', { seq: 7, time: 10 }); assert.equal(events.filter(x => x[0] === 'recap').length, 1); room.time = 1; room.at = Date.now(); room.playing = true; host.send('video-ended', { seq: 7, time: 10 }); assert.equal(room.playing, true); host.send('video-ended', { seq: 6, time: 1 }); assert.equal(room.playing, true); });
+test('timeline does not run backward before a future anchor', () => { const h = harness(); const r = { time: 12, at: 2000, playing: true, rate: 2 }; assert.equal(h.currentTime(r, 1000), 12); assert.equal(h.currentTime(r, 2000), 12); assert.equal(h.currentTime(r, 2500), 13); });
+
+test('direct play and seek echo a shared future anchor to the sender and late viewers', () => {
+  const h = harness(), host = create(h), room = h.rooms.MOVIE1;
+  const events = [];
+  let now = 100000;
+  h.context.Date = { now: () => now };
+  h.io.to = code => ({ emit(name, value) { if (name === 'state') events.push({code, ...value}); } });
+  host.send('video', { provider: 'html5', url: 'https://example.org/demo.mp4' });
+  host.send('control', { id: 1, seq: room.seq, playing: true, time: 10 });
+  const play = events.at(-1);
+  assert.equal(play.code, 'MOVIE1');
+  assert.equal(play.startAt, 100250);
+  now += 100;
+  host.send('set-playback-rate', 1.5);
+  assert.equal(events.at(-1).startAt, play.startAt);
+  const guest = h.connect();
+  guest.send('join', { code: 'MOVIE1', clientId: 'b'.repeat(32), create: false });
+  assert.equal(guest.last('state').startAt, play.startAt);
+  now = play.startAt + 8000;
+  guest.send('resync');
+  assert.equal(guest.last('state').time, 22);
+  host.send('control', { id: 2, seq: room.seq, playing: true, time: 40, action: 'seek' });
+  assert.equal(events.at(-1).startAt, now + 250);
+  assert.equal(events.at(-1).time, 40);
+  assert.equal(events.at(-1).action, 'seek');
+});
+
+test('lost ack retries cannot replay a command or override a newer pause', () => {
+  const h = harness(), host = create(h), r = h.rooms.MOVIE1;
+  host.send('video', { provider: 'html5', url: 'https://example.org/movie.mp4' });
+  const play = { seq: r.seq, playing: true, time: 5, id: 1, base: r.revision };
+  host.send('control', play);
+  const revision = r.revision;
+  host.send('control', { ...play, retry: true });
+  assert.equal(r.revision, revision);
+  host.send('control', { ...play, id: 3, playing: false, time: 8 });
+  host.send('control', { ...play, id: 2 });
+  host.send('control', { ...play, id: 4, retry: true });
+  assert.equal(r.playing, false);
+  assert.equal(r.time, 8);
+  assert.equal(r.revision, revision + 1);
+});
+
+test('disconnect releases a Together hold and resume restores the room timeline', () => {
+  const h = harness(), host = create(h), r = h.rooms.MOVIE1;
+  host.send('video', { provider: 'html5', url: 'https://example.org/movie.mp4' });
+  host.send('set-buffer-mode', 'together');
+  host.send('set-playback-rate', 1.25);
+  host.send('control', { time: 7, playing: true, seq: r.seq });
+  const guest = h.connect(), join = { code: 'MOVIE1', clientId: 'b'.repeat(32), create: false };
+  guest.send('join', join);
+  guest.send('buffering', { on: true, seq: r.seq - 1 });
+  assert.equal(r.playing, true);
+  guest.send('buffering', { on: true, seq: r.seq });
+  assert.equal(r.autoPaused, true);
+  guest.disconnect();
+  assert.equal(r.playing, true);
+  const back = h.connect();
+  back.send('join', { ...join, resumeToken: guest.last('joined').resumeToken });
+  assert.equal(back.last('state').rate, 1.25);
+  assert.equal(back.last('state').playing, true);
+  assert.equal(back.last('state').revision, r.revision);
 });
