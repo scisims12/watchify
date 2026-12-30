@@ -297,3 +297,28 @@ body { background:#0c0d0f }
   #room:not(.hidden,.chat-collapsed) #chat-sidebar { animation:lounge-panel .38s var(--ease) }
   #room #msgs .m:last-child { animation:lounge-rise .34s var(--ease) }
 }
+
+/* Do not let the global button hover color cover a modal or the movie on touch. */
+button.mobile-sheet-scrim.is-open,button.mobile-sheet-scrim.is-open:is(:hover,:active) {
+  background:#05050799; transform:none; border-radius:0;
+}
+#mobile-source-sheet #load { background:var(--blue) }
+#mobile-source-sheet #url { background:#25262a; border-color:#ffffff20 }
+#mobile-source-sheet .mobile-source-hint { color:#c7c7cb }
+#mobile-tools-sheet input { accent-color:var(--blue) }
+#empty-invite { display:none }
+@media (max-width:860px) and (orientation:portrait) {
+  #room #stage:has(#empty:not(.hidden)) {
+    aspect-ratio:auto;
+    height:clamp(338px,calc(100svh - 104px),730px) !important;
+    box-shadow:none !important;
+  }
+  #room #empty .empty-icon { display:grid; width:60px; height:60px; margin-bottom:10px; border-radius:18px }
+  #room #empty .empty-icon svg { width:36px; height:36px }
+  #room #empty strong { font-size:clamp(22px,6vw,32px) }
+  #room #empty p { font-size:15px; line-height:1.5; margin-bottom:14px }
+  #room #empty :is(#empty-add,#empty-invite) {
+    display:block; width:min(215px,100%); min-height:46px; font-size:16px; border-radius:12px;
+  }
+  #room #empty #empty-invite { border:1px solid #ffffff35; color:#fff; margin-top:4px }
+}

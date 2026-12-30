@@ -383,7 +383,7 @@ aside{border-radius:26px;display:flex;flex-direction:column;min-height:0;overflo
   </header>
   <main>
     <div class="stage" id="stage">
-      <div class="empty" id="empty"><div class="empty-content"><div class="empty-icon"><svg viewBox="0 0 48 48" aria-hidden="true"><rect x="6" y="10" width="36" height="28" rx="5"/><path d="m21 18 10 6-10 6z"/></svg></div><span class="empty-kicker">YOUR CINEMA IS READY</span><strong>Start the movie night.</strong><p>Add a video, upload a file or choose from Google Drive.</p><button type="button" class="ghost" id="empty-add">Add a video <span aria-hidden="true">→</span></button><div class="empty-sources"><span>YouTube</span><span>Google Drive</span><span>Vimeo</span><span>Video file</span></div></div></div>
+      <div class="empty" id="empty"><div class="empty-content"><div class="empty-icon"><svg viewBox="0 0 48 48" aria-hidden="true"><rect x="6" y="10" width="36" height="28" rx="5"/><path d="m21 18 10 6-10 6z"/></svg></div><span class="empty-kicker">YOUR CINEMA IS READY</span><strong>Start the movie night.</strong><p>Add a video, upload a file or choose from Google Drive.</p><button type="button" class="ghost" id="empty-add">+ Add a video</button><button type="button" class="ghost" id="empty-invite">Invite friends</button><div class="empty-sources"><span>YouTube</span><span>Google Drive</span><span>Vimeo</span><span>Video file</span></div></div></div>
       <div id="reactions" aria-hidden="true"></div>
       <div id="movie-chat-alerts" role="region" aria-label="Incoming chat previews"></div>
       <div id="waitpill" class="hidden" role="status"></div>
@@ -513,7 +513,7 @@ aside{border-radius:26px;display:flex;flex-direction:column;min-height:0;overflo
  <div class="settings-head"><h2>Room settings</h2><button class="ghost" id="closesettings" aria-label="Close settings">Close</button></div>
  <div class="settings-content" tabindex="0" role="region" aria-label="Room settings options">
   <section class="settings-card"><h3>🎮 Playback controls</h3><div class="segments" role="group" aria-label="Control mode"><button data-mode="everyone">Everyone</button><button data-mode="host">Host only</button><button data-mode="ask">Ask host</button></div><p class="hint">Choose who can play, pause and seek for everyone.</p></section>
-  <section class="settings-card"><h3>🎨 Room appearance</h3><div class="vibe-grid" role="group" aria-label="Room vibe"><button data-vibe="cinema" style="--tone:#448eff"><span class="vibe-dot"></span>Cinema</button><button data-vibe="cozy" style="--tone:#e8a54d"><span class="vibe-dot"></span>Cozy</button><button data-vibe="date" style="--tone:#ed68ae"><span class="vibe-dot"></span>Date night</button><button data-vibe="party" style="--tone:#bb56ed"><span class="vibe-dot"></span>Party</button></div></section>
+  <section class="settings-card"><h3>🎨 Room appearance</h3><div class="vibe-grid" role="group" aria-label="Room vibe"><button data-vibe="cinema" style="--tone:#ff461c"><span class="vibe-dot"></span>Cinema</button><button data-vibe="cozy" style="--tone:#e8a54d"><span class="vibe-dot"></span>Cozy</button><button data-vibe="date" style="--tone:#ed68ae"><span class="vibe-dot"></span>Date night</button><button data-vibe="party" style="--tone:#bb56ed"><span class="vibe-dot"></span>Party</button></div></section>
   <section class="settings-card"><h3>📅 Movie night</h3><input id="schedtitle" type="text" maxlength="60" placeholder="Title, e.g. Saturday movie night" aria-label="Movie night title"><input id="schedat" type="datetime-local" aria-label="Start time"><p id="schedstatus" class="hint schedule-status hidden" role="status"></p><div class="panel-row"><button id="saveschedule" class="settings-primary">Schedule movie night</button><button id="clearschedule" class="ghost hidden">Clear schedule</button></div><p class="hint">Friends can join early and chat in the lobby before the movie starts.</p></section>
   <section class="settings-card"><h3>🔐 Privacy &amp; access</h3><label class="settings-switch"><span>Lock room</span><input id="roomlock" type="checkbox"><span class="switch-track" aria-hidden="true"></span></label><div id="lockfields" class="hidden"><input id="lockpassword" type="text" maxlength="64" placeholder="Password for new members" aria-label="Room password"><p class="hint">Enter a password to save a locked room.</p></div><button id="savelock" class="settings-primary">Save access</button></section>
   <section class="settings-card"><h3>🏠 Room details</h3><label class="settings-field" for="roomname">Room name</label><input id="roomname" type="text" maxlength="40" placeholder="Give this room a name (optional)" aria-label="Room name"><label class="settings-field" for="maxmembers">Member limit</label><input id="maxmembers" type="text" inputmode="numeric" maxlength="2" placeholder="No limit" aria-label="Maximum members"><p class="settings-help">Leave empty for the default room limit.</p><button id="saveroom" class="settings-primary">Save room details</button></section>
@@ -644,6 +644,7 @@ $('copy').onclick = async () => {
   try { await navigator.clipboard.writeText(location.origin + location.pathname + '#' + code); toast('Invite link copied'); }
   catch (e) { toast('Copy the link from the address bar'); }
 };
+$('empty-invite').onclick = () => $('invitebtn').click();
 $('invitebtn').onclick = async () => {
   const link = location.origin + location.pathname + '#' + code;
   $('invitelink').textContent = link; $('inviteqr').textContent = '';
@@ -1444,6 +1445,8 @@ function setChatCollapsed(collapsed) {
   $('room').classList.toggle('chat-collapsed', collapsed);
   $('chat-toggle').setAttribute('aria-expanded', String(!collapsed));
   $('chat-toggle-label').textContent = collapsed ? 'Show chat' : 'Hide chat';
+  $('chat-toggle').title = $('chat-toggle-label').textContent;
+  $('chat-toggle').setAttribute('aria-label', $('chat-toggle').title);
   asideVisible = !collapsed && $('chat-sidebar').getBoundingClientRect().top < window.innerHeight;
   if (asideVisible) clearUnread(); else paintUnread();
 }
@@ -1553,7 +1556,7 @@ const serverNow = () => Date.now() + clockOffset;
 
 // ---- room vibes ----
 const VIBES = {
-  cinema: { v1: '#261a44', v2: '#151d36', a: '#8659ee', tint: '134,89,238', mix: 0, pow: .5 },
+  cinema: { v1: '#251916', v2: '#101113', a: '#f34218', tint: '255,78,28', mix: 0, pow: .5 },
   cozy: { v1: '#4a2a12', v2: '#3a1620', a: '#ff9f0a', tint: '255,159,10', mix: .35, pow: .45 },
   date: { v1: '#4a1230', v2: '#2a1046', a: '#ff375f', tint: '255,55,95', mix: .4, pow: .5 },
   party: { v1: '#3a1068', v2: '#073c52', a: '#bf5af2', tint: '191,90,242', mix: .25, pow: .7 },
