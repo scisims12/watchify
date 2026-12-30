@@ -14,9 +14,9 @@
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" type="image/svg+xml" href="/logo.svg">
 <link rel="apple-touch-icon" href="/logo.svg">
-<meta name="theme-color" content="#10162c">
+<meta name="theme-color" content="#faf8f6">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
 <style>
 #baudio { display: none !important; } /* Automatic Drive audio compatibility runs in the background. */
 :root{--v1:#1c2a4a;--v2:#2a1640;--bg:#000;--glass:rgba(34,34,38,.62);--glass2:rgba(255,255,255,.07);--line:rgba(255,255,255,.12);--text:#f5f5f7;--dim:#98989f;--blue:#0a84ff;--green:#30d158}
@@ -311,48 +311,66 @@ aside{border-radius:26px;display:flex;flex-direction:column;min-height:0;overflo
 @media(max-width:600px){#movie-chat-alerts{top:52px;right:10px;width:min(280px,calc(100% - 20px))}.watchify-chat-preview{padding:9px 11px;max-height:110px}}
 </style>
 <link rel="stylesheet" href="/v2.css">
+<link rel="preload" href="/lounge-friends.jpg" as="image">
+<link rel="stylesheet" href="/feature-suite.css">
+<link rel="stylesheet" href="/mobile-cinema.css">
+<link rel="stylesheet" href="/desktop-clean.css">
+<link rel="stylesheet" href="/invite-card.css">
+<link rel="stylesheet" href="/lounge.css">
 </head>
 <body>
 
 <section id="home">
-  <div class="home-showcase" aria-hidden="true">
-    <div class="showcase-kicker"><span></span> THE GOOD PART IS TOGETHER</div>
-    <div class="showcase-title">Your friends.<br>Your screen.<br><em>Your movie night.</em></div>
-    <p>One room. One shared moment. From anywhere.</p>
-    <div class="showcase-screen">
-      <div class="showcase-top"><span>▶ &nbsp; Watchify cinema</span><span class="showcase-online">● In sync</span></div>
-      <div class="showcase-art"><div class="showcase-moon"></div><div class="showcase-mountain"></div><div class="showcase-mountain second"></div><div class="showcase-play"><svg viewBox="0 0 24 24"><path d="M9 5l11 7-11 7z" fill="currentColor"/></svg></div><div class="showcase-preview"><b>Movie night</b><small>Everyone is ready!</small></div></div>
-      <div class="showcase-progress"><span></span></div>
-      <div class="showcase-bottom"><span class="showcase-avatars"><i>A</i><i>R</i><i>S</i></span><span>Watch together · Chat live</span></div>
-    </div>
-    <div class="showcase-foot">Private rooms &nbsp; · &nbsp; No account required &nbsp; · &nbsp; Any device</div>
+  <div class="lounge-nav">
+    <div class="lounge-wordmark"><svg class="lounge-mark" viewBox="0 0 56 40" aria-hidden="true"><path fill="#ff461c" d="M2 8Q1 0 9 4L28 18V8Q28 0 35 4L53 16Q59 20 53 24L35 36Q28 41 28 31V26L17 37Q9 42 7 32Z"/></svg>Watchify</div>
+    <a href="/about.html" aria-label="How it works"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M22 12A10 10 0 1 1 2 12a10 10 0 1 1 20 0 M9 9a3 3 0 1 1 4.5 2.6q-1.5.9-1.5 2.4M12 17v.15"/></svg><span>How it works</span></a>
+    <button id="edit-name" type="button" aria-label="Edit display name" aria-haspopup="dialog"><span id="lounge-avatar">G</span><span id="display-name">Guest</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
   </div>
-  <div class="card glass">
+  <div class="lounge-hero">
+    <div class="lounge-intro">
+      <h1>Movie night,<br>sorted<span>.</span></h1>
+      <p>Watch videos in sync with friends.<br>Chat and react as you go.</p>
+      <div class="lounge-actions">
+        <button type="button" id="open-create" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v16M4 12h16"/></svg>Create room</button>
+        <button type="button" id="open-join" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18v5a2 2 0 0 0 0 4v5H3v-5a2 2 0 0 0 0-4zM15 8v1m0 3v1m0 3v.2"/></svg>Join room</button>
+      </div>
+      <div class="lounge-privacy"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 10h14v11H5z M8 10V7a4 4 0 0 1 8 0v3 M12 15v2"/></svg>Private by default. No sign-up.</div>
+    </div>
+    <img id="lounge-friends" src="/lounge-friends.jpg" width="1536" height="1024" alt="Two fluffy friends sharing popcorn on a bright orange sofa" fetchpriority="high" loading="eager">
+  </div>
+  <div class="lounge-footer">
+    <span>Made by <a href="https://portfolio.mixify.co.in/" target="_blank" rel="noopener noreferrer">Priyanshu Sharma</a></span>
+    <button type="button" class="hidden" id="install-app">Install app</button>
+  </div>
+  <dialog id="lounge-entry" aria-labelledby="entry-title">
+    <div class="entry-head"><h2 id="entry-title">Create room</h2><button type="button" id="close-entry" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M6 18 18 6"/></svg></button></div>
+    <div id="entry-invite">
     <div id="invite" class="invite hidden"><small>You are invited</small><h2 id="invtitle"></h2><div class="hint" id="invwhen"></div><div class="big" id="invcount"></div><div class="hint" id="invinfo"></div><button class="ghost" id="invcal" style="margin-top:.5rem">Add to calendar</button></div>
-    <div class="home-brand"><img class="brand-logo" src="/logo.svg" width="76" height="76" alt=""><span>Watchify<small>WATCH TOGETHER</small></span></div>
-    <span class="v2-eyebrow">YOUR VIRTUAL CINEMA</span><h1>Movie nights.<br><span class="v2-gradient">Without distance.</span></h1>
-    <p>Movies are better together. Create a room, invite your friends, and enjoy every moment in sync.</p>
-    <label for="name">Your name</label>
-    <input id="name" type="text" maxlength="20" placeholder="e.g. Rahul" autocomplete="nickname">
-    <label for="code">Room code</label>
-    <input id="code" type="text" maxlength="12" placeholder="Enter a friend's code" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" enterkeyhint="go">
-    <label for="password">Room password (if locked)</label><input id="password" type="password" maxlength="64" placeholder="Optional password" autocomplete="off">
-    <p id="joinerror" role="alert" class="hint hidden"></p>
-    <div class="actions">
-      <button id="create">Create new room</button>
-      <button id="join" class="ghost">Join room</button>
     </div>
-    <div class="v2-features"><span>● Real-time sync</span><span>◈ Private rooms</span><span>♡ Live chat</span></div><div class="v2-footer"><a href="/about.html">About &amp; help</a><button type="button" class="ghost hidden" id="install-app">Install app</button></div><div class="developer-credit">Developed by <a href="https://portfolio.mixify.co.in/" target="_blank" rel="noopener noreferrer" aria-label="Visit Priyanshu Sharma's portfolio">Priyanshu Sharma</a></div>
-  </div>
+    <label for="name">Your name</label>
+    <input id="name" type="text" maxlength="20" placeholder="Guest" autocomplete="nickname">
+    <div id="entry-code">
+      <label for="code">Room code</label>
+      <input id="code" type="text" maxlength="12" placeholder="Enter a friend's code" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" enterkeyhint="go">
+    </div>
+    <div id="entry-password">
+      <label for="password" id="password-label">Room password (optional)</label>
+      <input id="password" type="password" maxlength="64" placeholder="Optional password" autocomplete="off">
+    </div>
+    <p id="joinerror" role="alert" class="hint hidden"></p>
+    <button id="create" type="button">Create room</button>
+    <button id="join" type="button">Join room</button>
+    <button id="save-name" type="button">Save name</button>
+  </dialog>
 </section>
 
 <section id="room" class="hidden">
   <header class="glass">
-    <img class="room-logo" src="/logo.svg" width="29" height="29" alt="" aria-hidden="true">
+    <svg class="room-logo lounge-mark" viewBox="0 0 56 40" aria-hidden="true"><path fill="#ff461c" d="M2 8Q1 0 9 4L28 18V8Q28 0 35 4L53 16Q59 20 53 24L35 36Q28 41 28 31V26L17 37Q9 42 7 32Z"/></svg>
     <b id="roomtitle">Watchify</b>
-    <span class="code" id="roomcode"></span><span id="sync-status" role="status">Connecting</span>
-    <button class="ghost" id="invitebtn">Invite</button><button class="ghost chat-toggle" id="chat-toggle" type="button" aria-controls="chat-sidebar" aria-expanded="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v12H9l-5 4z"/></svg><span id="chat-toggle-label">Hide chat</span></button>
-    <span class="sp"></span>
+    <button class="code" id="roomcode" type="button" title="Copy room code"></button><span id="sync-status" role="status">Connecting</span>
+    <span class="sp"></span><span id="watching-avatars" aria-hidden="true"></span>
+    <button class="ghost" id="invitebtn">+ Invite</button><button class="ghost chat-toggle" id="chat-toggle" type="button" aria-controls="chat-sidebar" aria-expanded="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v12H9l-5 4z"/></svg><span id="chat-toggle-label">Hide chat</span></button>
     <button class="ghost" id="brbbtn">BRB</button>
     <button class="ghost hidden" id="recapbtn" aria-hidden="true" tabindex="-1">Recap</button>
     <button class="ghost hidden" id="requestremote">Request remote</button>
@@ -361,6 +379,7 @@ aside{border-radius:26px;display:flex;flex-direction:column;min-height:0;overflo
     <button class="ghost" id="resync">Resync</button>
     <button class="ghost hidden" id="endparty">End party</button>
     <button class="ghost" id="menubtn" aria-label="Menu" aria-haspopup="dialog"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+    <button id="leave-room" type="button" aria-label="Leave room" title="Leave room"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 16v-3c0-5 20-5 20 0v3h-5l-1-3a18 18 0 0 0-8 0l-1 3Z"/></svg><span>Leave room</span></button>
   </header>
   <main>
     <div class="stage" id="stage">
@@ -435,12 +454,12 @@ aside{border-radius:26px;display:flex;flex-direction:column;min-height:0;overflo
   </main>
   <aside class="glass" id="chat-sidebar"><div id="chat-resize" role="separator" aria-label="Chat panel width" aria-orientation="vertical" aria-valuemin="260" aria-valuemax="520" aria-valuenow="350" tabindex="0"></div>
     <div id="users"></div>
-    <div class="v2-chat-heading">Live chat <button type="button" class="ghost" id="chat-privacy" aria-pressed="false">Hide alert text</button></div><div id="msgs" role="log" aria-live="polite"></div>
+    <div class="v2-chat-heading">Room chat <button type="button" class="ghost" id="chat-privacy" aria-pressed="false">Hide alert text</button></div><div id="msgs" role="log" aria-live="polite"></div>
     <div id="typing"></div>
     <div id="reactbar" role="group" aria-label="Quick reactions"></div>
     <div id="reply-strip" class="hidden"><span id="reply-label"></span><button type="button" class="ghost" id="cancel-reply">×</button></div><form id="chatform">
       <input id="chatin" type="text" maxlength="500" placeholder="Message" aria-label="Chat message" autocomplete="off">
-      <button>Send</button>
+      <button aria-label="Send message" title="Send message"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 3 3 10l8 3 3 8z M11 13 21 3"/></svg></button>
     </form>
   </aside>
 </section>
@@ -557,19 +576,70 @@ if (location.hash.length > 1) {
   try { $('code').value = decodeURIComponent(location.hash.slice(1)); }
   catch { $('code').value = ''; toast('This invite link is invalid. Enter the room code instead.'); }
 }
+// Keep one set of inputs for invites, joining, creation and socket reconnection.
+const entryDialog = $('lounge-entry');
+function paintName() {
+  const name = $('name').value.trim() || 'Guest';
+  $('display-name').textContent = name;
+  $('lounge-avatar').textContent = Array.from(name)[0].toUpperCase();
+}
+function showEntry(mode) {
+  entryDialog.dataset.mode = mode;
+  $('entry-title').textContent = mode === 'profile' ? 'Display name' : mode === 'join' ? 'Join room' : 'Create room';
+  $('password-label').textContent = mode === 'join' ? 'Room password (if locked)' : 'Room password (optional)';
+  $('joinerror').classList.add('hidden');
+  if (!entryDialog.open) entryDialog.showModal();
+  const first = mode === 'join' && !$('code').value ? 'code' : 'name';
+  $(first).focus();
+}
+function entryError(message) {
+  if (!entryDialog.open) showEntry('join');
+  $('joinerror').textContent = message;
+  $('joinerror').classList.remove('hidden');
+}
+paintName();
+$('open-create').onclick = () => showEntry('create');
+$('open-join').onclick = () => showEntry('join');
+$('edit-name').onclick = () => showEntry('profile');
+$('close-entry').onclick = () => entryDialog.close();
+$('save-name').onclick = () => {
+  try { localStorage.setItem('wp-name', $('name').value.trim()); } catch {}
+  paintName();
+  entryDialog.close();
+};
+entryDialog.addEventListener('close', () => {
+  if (!$('home').classList.contains('hidden')) {
+    $('password').value = '';
+    $('name').value = $('display-name').textContent === 'Guest' ? '' : $('display-name').textContent;
+  }
+});
+entryDialog.addEventListener('keydown', (event) => {
+  if (event.key !== 'Enter' || event.isComposing || event.target.tagName !== 'INPUT') return;
+  event.preventDefault();
+  const mode = entryDialog.dataset.mode;
+  $(mode === 'profile' ? 'save-name' : mode).click();
+});
+if ($('code').value) showEntry('join');
 function enter(c, create = false) {
   const name = $('name').value.trim() || 'Guest';
   c = c.trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
-  if (c.length < 5 || c.length > 12) return toast('Enter a room code between 5 and 12 characters.');
-  if (!socket.connected) return toast('Connecting to the server. Please try again in a moment.');
+  if (c.length < 5 || c.length > 12) return entryError('Enter a room code between 5 and 12 characters.');
+  if (!socket.connected) return entryError('Connecting to the server. Please try again in a moment.');
   try { localStorage.setItem('wp-name', name); } catch (e) {}
+  paintName();
   code = c.slice(0, 12);
   $('joinerror').classList.add('hidden');
   socket.emit('join', { code, user: name, clientId, password: $('password').value, create, resumeToken: readResumeToken(code) });
 }
 $('join').onclick = () => enter($('code').value);
 $('create').onclick = () => enter(rand(), true);
-$('code').addEventListener('keydown', (e) => { if (e.key === 'Enter') enter($('code').value); });
+$('roomcode').onclick = async () => {
+  try { await navigator.clipboard.writeText(code); toast('Room code copied'); }
+  catch { toast('Room code: ' + code); }
+};
+$('leave-room').onclick = () => {
+  if (confirm('Leave this room?')) $('gohome').click();
+};
 $('copy').onclick = async () => {
   try { await navigator.clipboard.writeText(location.origin + location.pathname + '#' + code); toast('Invite link copied'); }
   catch (e) { toast('Copy the link from the address bar'); }
@@ -904,8 +974,10 @@ socket.on('joined', (session) => {
   if (session?.code !== code || !session.resumeToken) return;
   resumeTokens.set(code, session.resumeToken);
   try { localStorage.setItem('wp-resume-' + code, session.resumeToken); } catch {}
+  entryDialog.close();
+  document.querySelector('meta[name="theme-color"]').content = '#101113';
   joined = true; location.hash = code; $('roomcode').textContent = code; $('home').classList.add('hidden'); $('room').classList.remove('hidden'); });
-socket.on('join-error', (msg) => { const wasInRoom = !$('room').classList.contains('hidden'); joined = false; code = ''; if (wasInRoom && msg.startsWith('Room not found.')) { alert('This party has ended.'); location.hash = ''; location.reload(); return; } $('room').classList.add('hidden'); $('home').classList.remove('hidden'); $('joinerror').textContent = msg; $('joinerror').classList.remove('hidden'); toast(msg); });
+socket.on('join-error', (msg) => { const wasInRoom = !$('room').classList.contains('hidden'); joined = false; code = ''; if (wasInRoom && msg.startsWith('Room not found.')) { alert('This party has ended.'); location.hash = ''; location.reload(); return; } $('room').classList.add('hidden'); $('home').classList.remove('hidden'); document.querySelector('meta[name="theme-color"]').content = '#faf8f6'; entryError(msg); });
 socket.on('not-allowed', toast);
 socket.on('remote-result', toast);
 socket.on('kicked', () => { code = ''; joined = false; $('settingsmodal').classList.add('hidden'); $('readymodal').classList.add('hidden'); $('kickmodal').classList.remove('hidden'); });
@@ -938,6 +1010,14 @@ function updatePermissions() {
   $('brbbtn').textContent = me && me.brb ? "I'm back" : 'BRB';
 }
 function renderUsers() {
+  const avatars = $('watching-avatars');
+  avatars.replaceChildren();
+  for (const member of roomInfo.users.slice(0, 3)) {
+    const avatar = document.createElement('span');
+    avatar.textContent = Array.from(member.name || '?')[0].toUpperCase();
+    avatar.title = member.name;
+    avatars.append(avatar);
+  }
   const el = $('users'); el.textContent = '';
   const b = document.createElement('b'); b.textContent = roomInfo.users.length + ' watching'; el.append(b);
   roomInfo.users.forEach((m) => {
@@ -1319,6 +1399,7 @@ function addMsg(m, history = false) {
   if (m.system) d.textContent = m.msg;
   else {
     d.classList.toggle('mine', !!m.mine);
+    d.dataset.initial = Array.from(m.name || '?')[0].toUpperCase();
     const b = document.createElement('b'); b.textContent = m.mine ? 'You' : m.name;
     d.append(b);
     if (m.reply) { const quote = document.createElement('small'); quote.className = 'v2-reply'; quote.textContent = m.reply.name + ': ' + m.reply.msg; d.append(quote); }
@@ -1387,15 +1468,16 @@ const rxIco = {
   wow: S('<circle cx="12" cy="12" r="10"/><circle cx="12" cy="16" r="2"/><path d="M9 9h.01M15 9h.01"/>'),
   star: S('<path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/>'),
 };
+const reactionEmoji = {heart:'❤️', like:'👍', laugh:'😂', wow:'😮', star:'⭐'};
 let lastReact = 0;
 Object.keys(rxIco).forEach((key) => {
-  const b = document.createElement('button'); b.className = 'rb'; b.type = 'button'; b.setAttribute('aria-label', 'React: ' + key); b.innerHTML = rxIco[key];
+  const b = document.createElement('button'); b.className = 'rb'; b.type = 'button'; b.setAttribute('aria-label', 'React: ' + key); b.textContent = reactionEmoji[key];
   b.onclick = () => { const now = Date.now(); if (!socket.connected || now - lastReact < 250) return; lastReact = now; socket.emit('reaction', key); };
   $('reactbar').append(b);
 });
 socket.on('reaction', (d) => {
   if (!d || !rxIco[d.key]) return;
-  const box = $('reactions'), el = document.createElement('div'); el.className = 'rx'; el.innerHTML = rxIco[d.key]; el.title = String(d.name || '');
+  const box = $('reactions'), el = document.createElement('div'); el.className = 'rx'; el.textContent = reactionEmoji[d.key]; el.title = String(d.name || '');
   el.style.setProperty('--x', 10 + Math.random() * 60 + 'px'); el.style.setProperty('--dx', Math.random() * 40 - 20 + 'px');
   box.append(el); while (box.children.length > 12) box.firstChild.remove();
   setTimeout(() => el.remove(), 2300);
@@ -1645,6 +1727,8 @@ $('rcimg').onclick = () => {
 const mq = matchMedia('(max-width:860px)');
 function placeMenu() {
   const box = $('menuitems'), hdr = document.querySelector('header'), sp = hdr.querySelector('.sp'), end = $('endparty');
+  if (mq.matches) box.append($('leave-room'));
+  else hdr.append($('leave-room'));
   if (mq.matches) ['brbbtn', 'requestremote', 'settings', 'readylaunch', 'resync'].forEach((id) => box.append($(id)));
   else { ['brbbtn', 'requestremote', 'settings', 'readylaunch', 'resync'].forEach((id) => hdr.insertBefore($(id), end)); $('menumodal').classList.add('hidden'); }
 }
@@ -1679,13 +1763,9 @@ socket.on('room-ended', () => companion.reset());
 socket.on('join-error', () => companion.reset());
 </script>
 <script src="/v2.js" defer></script>
-<link rel="stylesheet" href="/feature-suite.css">
 <script src="/feature-suite.js" defer></script>
-<link rel="stylesheet" href="/mobile-cinema.css">
 <script src="/mobile-cinema.js" defer></script>
-<link rel="stylesheet" href="/desktop-clean.css">
 <script src="/desktop-clean.js" defer></script>
-<link rel="stylesheet" href="/invite-card.css">
 <script src="/invite-card.js" defer></script>
 </body>
 </html>
