@@ -76,7 +76,7 @@ body { background:#0c0d0f }
   margin:0 0 0 -.045em;
   background:none; color:#090909;
   font:900 clamp(48px,7.28vw,160px)/.95 Inter,system-ui,sans-serif;
-  letter-spacing:-.084em; white-space:nowrap;
+  letter-spacing:-.071em; word-spacing:.04em; white-space:nowrap;
 }
 #home h1 span { display:inline-block; color:var(--accent) }
 .lounge-intro p {
@@ -174,3 +174,126 @@ body { background:#0c0d0f }
 #room #leave-room span { display:none }
 #menumodal #leave-room { background:#512321; color:#ffbbb1 }
 #menumodal #leave-room svg { display:none }
+
+/* Shared cinema palette and viewer controls */
+#room { background:#0c0d0f }
+#room > header,#room #chat-sidebar,#room .src {
+  background:#141517; border:1px solid #ffffff12; box-shadow:none; backdrop-filter:none;
+}
+#room > header .room-logo { width:36px; height:30px; filter:none }
+#room #roomtitle { font-size:clamp(19px,1.65vw,32px); font-weight:800; letter-spacing:-.05em; max-width:23vw }
+#room #roomcode { background:transparent; padding:6px 9px; color:#fff; font-size:15px; border-radius:9px }
+#room #roomcode:hover { background:#ffffff16 }
+#room #sync-status { color:#82dcb0; font-size:14px }
+#room #invitebtn,#room #empty-add { color:#101113; background:#fff; border:0; font-weight:650; border-radius:11px }
+#room #invitebtn:hover,#room #empty-add:hover { background:#eaeaea }
+#room #chat-toggle,#room #menubtn { border-radius:11px; background:#ffffff05; border:1px solid #ffffff33 }
+#room #leave-room { width:52px; height:42px; padding:0; display:grid; place-items:center; background:#ea3728; border-radius:11px }
+#leave-room svg { width:26px; height:26px; fill:currentColor; stroke:currentColor; stroke-linejoin:round }
+#room #leave-room:hover { background:#cd2519 }
+#watching-avatars { display:flex; margin-right:6px }
+#watching-avatars span { font-size:15px; margin-left:-6px; border:2px solid #151618; box-sizing:content-box }
+#watching-avatars span:nth-child(2) { background:#bcded7 }
+#watching-avatars span:nth-child(3) { background:#f4d591 }
+#room #stage { border:0; box-shadow:none; border-radius:16px }
+#room #empty { background:radial-gradient(ellipse at 50% 105%,#49221870,transparent 62%),linear-gradient(140deg,#1e1f22,#111214) }
+#room #empty strong { letter-spacing:-.04em; color:white }
+#room #empty .empty-icon { background:#ff55131a; color:#ff754e; border-color:#ff531635 }
+#room #empty .empty-kicker,#room #empty .empty-sources { display:none }
+#room #empty p { color:#c6c6ca }
+#room #empty-add { padding:.72rem 1.3rem; margin-top:8px }
+#room .seek :is(.fill,.knob),#prog i { background:var(--accent) }
+#room .src { border-radius:14px }
+#room .src input,#room .src button,#room .watch-options button { border-radius:10px }
+#room .desktop-menu-holder > button,#room .watch-options > button {
+  background:#ffffff09; border:1px solid #ffffff21; color:white;
+}
+#room .desktop-control-pop,#room .desktop-control-pop > label,#room .desktop-control-pop > .watch-help,
+#msgs .m .chat-actions,.mobile-sheet,.overlay .panel,.settings-head { background:#1b1c20; border-color:#ffffff24 }
+#room .desktop-control-pop > button:hover,#msgs .m .chat-actions button,#reply-strip { background:#303136; color:white }
+
+/* Flat chat with initials from the connected participants. */
+#room #chat-resize::after { background:#fff3 }
+#room #users { padding:14px 18px; font-size:14px; color:#ceced1; overflow-wrap:anywhere; max-height:20%; overflow:auto }
+#room .v2-chat-heading { padding:13px 18px; font-size:19px; letter-spacing:-.045em; border:0 }
+#chat-privacy { color:#c9c8cb; font-size:12px; border-radius:9px }
+#room #msgs { gap:18px; padding:12px 18px 64px }
+#room #msgs .m:not(.sys) {
+  align-self:stretch; background:none; color:white; max-width:100%; width:auto;
+  padding:0 0 0 45px; border:none; box-shadow:none; gap:3px; flex:none;
+}
+#room #msgs .m[data-initial]::before {
+  content:attr(data-initial); position:absolute; left:0; top:0; font-size:15px; background:#a6d9d0;
+}
+#room #msgs .m.mine[data-initial]::before { background:#ffc091 }
+#room #msgs .m:not(.sys)>b { color:white; font-size:14px; min-height:22px; padding-right:30px }
+#room #msgs .m:not(.sys) .v2-message { color:#efeff1; font-size:16px }
+#room #msgs .m:not(.sys) .v2-message-meta { justify-content:flex-start; min-height:0; color:#aaaab1; font-size:12px }
+#room #msgs .m .chat-more { position:absolute; top:-4px; right:0; color:#ccc }
+#room #msgs .m .chat-actions { max-width:100%; left:auto; right:0 }
+#room #msgs .m.sys { font-size:13px }
+#room #reactbar { border:none; padding:8px 10px }
+#room #reactbar .rb { background:none; font-size:23px; height:44px; transition:transform .34s var(--ease) }
+#room #reactbar .rb:hover { transform:translateY(-4px) scale(1.2) }
+#room #reactbar .rb:active { transform:scale(.9) }
+#reactions .rx { font-size:24px }
+#room #chat-sidebar #chatform {
+  padding:4px 5px 4px 14px; margin:0 14px 16px; background:#232428;
+  border:1px solid #ffffff20; border-radius:13px; gap:4px;
+}
+#room #chat-sidebar #chatform:focus-within { border-color:#ff754e }
+#room #chatin { flex:1; min-width:0; padding:0; background:none; border:0; outline:0; font-size:16px }
+#room #chatform button { width:44px; height:44px; display:grid; place-items:center; background:none; color:#ff592f; padding:0 }
+#chatform button svg { width:23px; height:23px; fill:currentColor; stroke:currentColor; stroke-width:2; stroke-linejoin:round }
+
+@media (min-width:861px) {
+  #room { padding:0; gap:0; grid-template-rows:auto minmax(0,1fr) }
+  #room > header { padding:12px 2vw; min-height:74px; border-radius:0; border-width:0 0 1px }
+  #room > header #roomcode { border-left:1px solid #ffffff36; padding-left:18px; border-radius:0 }
+  #room > main { padding:clamp(12px,1.3vw,24px); gap:12px; overflow-y:auto; min-width:0 }
+  #room #chat-sidebar { border-radius:0; border-width:0 0 0 1px; min-height:0; background:#101113 }
+  #room #chat-toggle { width:44px; height:42px; justify-content:center; padding:0 }
+  #room #chat-toggle-label { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%) }
+  #room #chat-toggle svg { width:20px; height:20px }
+  #room #invitebtn { height:42px }
+  #room #url { background:none; font-size:16px }
+  #room .src #load { padding-inline:16px }
+  #room > main .watch-options { padding:0 }
+  #room #stage { min-height:235px }
+}
+@media (max-width:1050px) {
+  #watching-avatars { display:none }
+  #room #roomtitle { max-width:15vw }
+}
+@media (max-width:860px) {
+  #room > header .room-logo { width:28px }
+  #room #roomcode { font-size:13px; padding:4px }
+  #room #sync-status { font-size:11px }
+  #room > header #leave-room { display:none }
+  #room .mobile-cinema-actions .mobile-source-trigger { background:var(--blue) }
+  #room .mobile-cinema-actions .mobile-pip-trigger { background:#202125; color:white }
+  #room #chat-sidebar { background:#141517; padding-bottom:env(safe-area-inset-bottom) }
+  #room .stage #empty-add { margin-top:0; padding:.55rem 1.1rem }
+  #room #empty .empty-content { gap:6px }
+  #room #empty p { font-size:13px }
+  #room #chat-sidebar .v2-chat-heading { font-size:17px }
+  #room #chat-sidebar #chatform { margin-bottom:10px }
+  #room #reactbar { padding:3px 9px }
+  #room #chat-sidebar #msgs { padding:10px 14px 60px }
+}
+@media (max-width:390px), (max-height:540px) {
+  #room .stage #empty .empty-icon { display:none }
+}
+@media (prefers-reduced-motion:no-preference) {
+  @keyframes lounge-rise { from { transform:translateY(17px); opacity:0 } }
+  @keyframes lounge-enter { from { transform:translate(3%,3%) scale(.96) } }
+  @keyframes lounge-panel { from { transform:translateX(24px); opacity:0 } }
+  #lounge-friends { animation:lounge-enter .85s var(--ease) }
+  .lounge-intro > * { animation:lounge-rise .68s var(--ease) backwards }
+  .lounge-intro p { animation-delay:.07s }
+  .lounge-intro .lounge-actions { animation-delay:.14s }
+  .lounge-intro .lounge-privacy { animation-delay:.2s }
+  #lounge-entry[open],#room:not(.hidden) #empty .empty-content { animation:lounge-rise .38s var(--ease) }
+  #room:not(.hidden,.chat-collapsed) #chat-sidebar { animation:lounge-panel .38s var(--ease) }
+  #room #msgs .m:last-child { animation:lounge-rise .34s var(--ease) }
+}

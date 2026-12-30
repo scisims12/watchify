@@ -54,3 +54,10 @@ test('Invite opens Join and both entry modes submit the expected socket payload'
   assert.equal(sent[1].user, 'Maya');
   assert.equal(sent[1].code, 'ROOM22');
 });
+
+test('The published stylesheet contains cinema controls and reduced-motion-aware entrances', () => {
+  const css = fs.readFileSync('public/lounge.css', 'utf8');
+  for (const selector of ['#room #stage', '#room #chatform button', '#room #reactbar', '#room #empty', '#room #invitebtn', 'prefers-reduced-motion:no-preference']) {
+    assert.ok(css.includes(selector), selector);
+  }
+});

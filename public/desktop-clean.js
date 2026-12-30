@@ -4,8 +4,9 @@
   'use strict';
   const byId = id => document.getElementById(id);
   const room = byId('room');
-  const source = room?.querySelector('main .src');
-  const tools = room?.querySelector('main .watch-options');
+  // At mobile startup the same nodes have already moved into the bottom sheets.
+  const source = room?.querySelector('main .src') || byId('mobile-source-sheet')?.querySelector('.src');
+  const tools = room?.querySelector('main .watch-options') || byId('mobile-tools-sheet')?.querySelector('.watch-options');
   const header = room?.querySelector('header');
   const menu = byId('menuitems');
   const menuButton = byId('menubtn');
