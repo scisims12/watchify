@@ -9,7 +9,7 @@
   "theme_color": "#101018",
   "icons": [
     {
-      "src": "/logo.svg",
+      "src": "/logo.svg?v=lounge",
       "sizes": "any",
       "type": "image/svg+xml",
       "purpose": "any"

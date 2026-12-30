@@ -61,3 +61,12 @@ test('The published stylesheet contains cinema controls and reduced-motion-aware
     assert.ok(css.includes(selector), selector);
   }
 });
+
+test('Tab and install icons use the same orange play mark as the header', () => {
+  const icon = fs.readFileSync('public/logo.svg', 'utf8');
+  const manifest = JSON.parse(fs.readFileSync('public/manifest.webmanifest', 'utf8'));
+  const iconURL = page.match(/<link rel="icon"[^>]+href="([^"]+)"/)[1];
+  assert.equal(manifest.icons[0].src, iconURL);
+  assert.ok(iconURL.startsWith('/logo.svg?v='));
+  assert.ok(icon.includes(page.match(/<svg class="lounge-mark"[^>]*>(<path [^>]+>)/)[1]));
+});
