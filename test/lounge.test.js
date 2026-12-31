@@ -25,34 +25,99 @@ test('Room entry uses one instance of every control and keeps the first header i
   for (const match of page.matchAll(/<script>([\s\S]*?)<\/script>/g)) new vm.Script(match[1]);
 });
 
-test('Invite opens Join and both entry modes submit the expected socket payload', () => {
-  const elements = {}, sent = [];
+function lounge(invite = '', saved = '') {
+  const elements = {}, sent = [], handlers = {}, events = {};
+  let connects = 0, disconnects = 0, expire;
   function $(id) {
     return elements[id] ||= {
-      value: '', dataset: {}, classList: { add() {}, remove() {} },
-      focus() {}, addEventListener() {}, showModal() { this.open = true; },
-      close() { this.open = false; }
+      value: '', dataset: {}, classList: { add() {}, remove() {}, contains() { return false; } },
+      focus() {}, addEventListener(e, fn) { this[e + 'Handler'] = fn; },
+      showModal() { this.open = true; },
+      close() { this.open = false; this.closeHandler(); }
     };
   }
-  $('code').value = 'abc123';
+  $('code').value = invite;
   $('name').value = 'Maya';
   $('password').value = 'example';
+  const socket = {
+    connected: false,
+    on(e, fn) { (handlers[e] ||= []).push(fn); },
+    connect() { connects++; },
+    disconnect() { this.connected = false; disconnects++; },
+    emit(event, data) { sent.push({event, ...data}); }
+  };
   const entry = page.slice(page.indexOf('const entryDialog ='), page.indexOf("$('roomcode').onclick"));
-  vm.runInNewContext('let code = "";' + entry, {
-    $, clientId: 'client', readResumeToken: () => '', rand: () => 'ROOM22',
-    socket: { connected: true, emit: (event, data) => sent.push({event, ...data}) }
+  const connection = page.slice(page.indexOf("socket.on('connect', () =>"), page.indexOf("socket.on('not-allowed'"));
+  const online = page.slice(page.indexOf("addEventListener('online',"), page.indexOf('// Waiting for a buffering viewer'));
+  assert.match(page, /const socket = io\(\{ autoConnect: false \}\)/);
+  vm.runInNewContext("let code = '', joined = false;" + entry + connection + online, {
+    $, clientId: 'client', rand: () => 'ROOM22', socket, syncClock() {}, showConn() {},
+    resumeTokens: new Map(), readResumeToken: c => saved === c ? 'token' : '',
+    sessionStorage: {getItem: () => saved, removeItem() {}, setItem() {}},
+    localStorage: {setItem() {}}, location: {}, document: {querySelector: () => ({})},
+    setTimeout(fn) { expire = fn; }, clearTimeout() { expire = null; },
+    addEventListener(e, fn) { events[e] = fn; }
   });
-  assert.equal($('lounge-entry').dataset.mode, 'join');
-  $('join').onclick();
-  assert.equal(sent[0].event, 'join');
-  assert.equal(sent[0].code, 'ABC123');
-  assert.equal(sent[0].password, 'example');
-  assert.equal(sent[0].create, false);
-  $('open-create').onclick();
-  $('create').onclick();
-  assert.equal(sent[1].create, true);
-  assert.equal(sent[1].user, 'Maya');
-  assert.equal(sent[1].code, 'ROOM22');
+  return { $, sent, events, connects: () => connects, disconnects: () => disconnects,
+    timeout: () => expire(), fire(e, data) { for (const fn of handlers[e]) fn(data); } };
+}
+
+test('Home, online events and unaccepted invites never open a socket', () => {
+  for (const invite of ['', 'abc123']) {
+    const h = lounge(invite);
+    h.events.online();
+    assert.equal(h.connects(), 0);
+    if (invite) assert.equal(h.$('lounge-entry').dataset.mode, 'join');
+  }
+});
+
+test('Create and join wait for the first connection and keep the original payload', () => {
+  for (const mode of ['join', 'create']) {
+    const h = lounge('abc123');
+    h.$('open-' + mode).onclick();
+    h.$(mode).onclick();
+    h.$(mode).onclick();
+    assert.equal(h.connects(), 1);
+    assert.equal(h.sent.length, 0);
+    h.$('password').value = '';
+    h.fire('connect');
+    assert.equal(h.sent.length, 1);
+    assert.equal(h.sent[0].event, 'join');
+    assert.equal(h.sent[0].password, 'example');
+    assert.equal(h.sent[0].create, mode === 'create');
+    assert.equal(h.sent[0].user, 'Maya');
+    assert.equal(h.sent[0].code, mode === 'create' ? 'ROOM22' : 'ABC123');
+    h.fire('joined', {code: h.sent[0].code, resumeToken: 'new'});
+    assert.equal(h.disconnects(), 0);
+    h.fire('connect');
+    assert.equal(h.sent[1].create, false);
+  }
+});
+
+test('A saved room with a token resumes once per connection', () => {
+  const h = lounge('abc123', 'ABC123');
+  assert.equal(h.connects(), 1);
+  h.fire('connect');
+  h.fire('connect');
+  assert.deepEqual(h.sent.map(x => x.resumeToken), ['token', 'token']);
+  assert.ok(h.sent.every(x => !x.create));
+});
+
+test('Cancelled, expired and rejected joins disconnect and allow retry', () => {
+  for (const failure of ['cancel', 'timeout', 'join-error']) {
+    const h = lounge('abc123');
+    h.$('join').onclick();
+    if (failure === 'cancel') h.$('lounge-entry').close();
+    else if (failure === 'timeout') h.timeout();
+    else h.fire(failure, 'Wrong password');
+    assert.equal(h.disconnects(), 1);
+    h.events.online();
+    assert.equal(h.connects(), 1);
+    assert.equal(h.$('join').disabled, false);
+    h.$('open-join').onclick();
+    h.$('join').onclick();
+    assert.equal(h.connects(), 2);
+  }
 });
 
 test('The published stylesheet contains cinema controls and reduced-motion-aware entrances', () => {

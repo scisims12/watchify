@@ -547,7 +547,7 @@ aside{border-radius:26px;display:flex;flex-direction:column;min-height:0;overflo
 <script src="/companion.js"></script>
 <script>
 const $ = (id) => document.getElementById(id);
-const socket = io();
+const socket = io({ autoConnect: false });
 // Optional mini-player/notification enhancements must never block core playback.
 let companion = {
   setPlayer: () => false, reset() {}, alertMessage() {},
@@ -588,6 +588,20 @@ if (location.hash.length > 1) {
 }
 // Keep one set of inputs for invites, joining, creation and socket reconnection.
 const entryDialog = $('lounge-entry');
+let pendingEntry = null, entryTimeout;
+function finishEntry() {
+  clearTimeout(entryTimeout);
+  pendingEntry = null;
+  $('create').disabled = $('join').disabled = false;
+}
+function stopRoomConnection() {
+  finishEntry();
+  code = '';
+  joined = false;
+  try { sessionStorage.removeItem('wp-active-room'); } catch {}
+  socket.disconnect();
+  showConn(false);
+}
 function paintName() {
   const name = $('name').value.trim() || 'Guest';
   $('display-name').textContent = name;
@@ -618,6 +632,7 @@ $('save-name').onclick = () => {
   entryDialog.close();
 };
 entryDialog.addEventListener('close', () => {
+  if (pendingEntry && !entryDialog.open) stopRoomConnection();
   if (!$('home').classList.contains('hidden')) {
     $('password').value = '';
     $('name').value = $('display-name').textContent === 'Guest' ? '' : $('display-name').textContent;
@@ -634,12 +649,18 @@ function enter(c, create = false) {
   const name = $('name').value.trim() || 'Guest';
   c = c.trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
   if (c.length < 5 || c.length > 12) return entryError('Enter a room code between 5 and 12 characters.');
-  if (!socket.connected) return entryError('Connecting to the server. Please try again in a moment.');
+  if (pendingEntry || joined) return;
   try { localStorage.setItem('wp-name', name); } catch (e) {}
   paintName();
   code = c.slice(0, 12);
-  $('joinerror').classList.add('hidden');
-  socket.emit('join', { code, user: name, clientId, password: $('password').value, create, resumeToken: readResumeToken(code) });
+  pendingEntry = { code, user: name, clientId, password: $('password').value, create, resumeToken: readResumeToken(code) };
+  $('create').disabled = $('join').disabled = true;
+  entryError('Connecting to the room…');
+  entryTimeout = setTimeout(() => {
+    stopRoomConnection();
+    entryError('The server took too long to respond. Please try again.');
+  }, 90000);
+  socket.connect();
 }
 $('join').onclick = () => enter($('code').value);
 $('create').onclick = () => enter(rand(), true);
@@ -1074,10 +1095,20 @@ socket.on('disconnect', () => {
 // Periodic read-only correction for viewers; never sends a playback command.
 setInterval(() => { if (joined && socket.connected && cur && !applying && !dragging && !document.hidden) socket.emit('resync', { periodic: true }); }, 3000);
 $('resync').onclick = () => socket.emit('resync');
-  let connectHandled = false; function onConnected() { if (!code || connectHandled) return; connectHandled = true; joined = false; socket.emit('join', { code, user: $('name').value.trim() || 'Guest', clientId, password: $('password').value, create: false, resumeToken: readResumeToken(code) }); syncClock(); } socket.on('disconnect', () => { connectHandled = false; }); socket.on('connect', onConnected); setTimeout(() => { if (socket.connected) onConnected(); }, 0);
-  ['join-error', 'kicked', 'room-ended'].forEach(event => socket.on(event, () => { try { sessionStorage.removeItem('wp-active-room'); } catch {} })); socket.on('joined', (session) => {
+// An invite alone only opens the form. A verified refresh resumes the saved room.
+socket.on('connect', () => {
+  if (!code) return socket.disconnect();
+  joined = false;
+  socket.emit('join', pendingEntry || {
+    code, user: $('name').value.trim() || 'Guest', clientId,
+    password: $('password').value, create: false, resumeToken: readResumeToken(code)
+  });
+  syncClock();
+});
+['join-error', 'kicked', 'room-ended'].forEach(event => socket.on(event, stopRoomConnection));
+socket.on('joined', (session) => {
   if (session?.code !== code || !session.resumeToken) return;
-  if (!connectHandled) { connectHandled = true; syncClock(); }
+  finishEntry();
   resumeTokens.set(code, session.resumeToken);
   try { localStorage.setItem('wp-resume-' + code, session.resumeToken); sessionStorage.setItem('wp-active-room', code); } catch {}
   entryDialog.close();
@@ -1089,7 +1120,7 @@ socket.on('remote-result', toast);
 socket.on('kicked', () => { code = ''; joined = false; $('settingsmodal').classList.add('hidden'); $('readymodal').classList.add('hidden'); $('kickmodal').classList.remove('hidden'); });
 socket.on('room-ended', (reason) => { alert(reason + '\nRoom data and uploaded videos have been removed.'); code = ''; joined = false; location.hash = ''; location.reload(); });
 $('endparty').onclick = () => { if (isHost() && confirm('End this watch party for everyone? The room and all uploaded videos will be deleted.')) socket.emit('end-party'); };
-$('gohome').onclick = () => { try { sessionStorage.removeItem('wp-active-room'); } catch {} location.hash = ''; location.reload(); };
+$('gohome').onclick = () => { stopRoomConnection(); location.hash = ''; location.reload(); };
 let clockSyncGeneration = 0, pingMs = null, jitterMs = null;
 function syncClock() {
   const generation = ++clockSyncGeneration, samples = [];
@@ -1713,11 +1744,12 @@ socket.on('disconnect', (why) => {
   if (why === 'io server disconnect') { showConn(false); if ($('kickmodal').classList.contains('hidden')) toast('This session ended. Reload the page to rejoin.'); return; }
   showConn(true);
 });
-socket.on('connect_error', () => { if (code) showConn(true); });
+socket.on('connect_error', () => { if (code && !pendingEntry) showConn(true); });
 socket.on('joined', () => { $('sync-status').textContent = '● Connected'; if (!$('conn').classList.contains('hidden')) toast('Back online'); showConn(false); });
 socket.on('disconnect', () => { $('sync-status').textContent = 'Reconnecting'; });
 socket.on('join-error', () => showConn(false));
-addEventListener('online', () => { if (!socket.connected) socket.connect(); });
+addEventListener('online', () => { if (code && !socket.connected) socket.connect(); });
+if (code) socket.connect();
 // Waiting for a buffering viewer
 socket.on('waiting', (names) => {
   const el = $('waitpill'); names = Array.isArray(names) ? names.map((n) => String(n).slice(0, 20)) : [];
