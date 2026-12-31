@@ -1,0 +1,211 @@
+/* Loaded only at the app's existing mobile breakpoint. */
+@font-face {
+  font-family:WatchifyPhone;
+  src:url('/phone-inter.woff2') format('woff2');
+  font-weight:100 900;
+  font-display:swap;
+}
+body {font-family:WatchifyPhone,Inter,system-ui,sans-serif}
+#home {
+  background:#fffbf6; align-items:center; overflow:auto; scrollbar-width:none;
+  padding:max(12px,env(safe-area-inset-top)) env(safe-area-inset-right) max(3.8dvh,env(safe-area-inset-bottom)) env(safe-area-inset-left);
+  gap:clamp(10px,1.7dvh,20px);
+}
+#home .lounge-nav {flex:none;width:min(88%,480px);min-height:clamp(46px,7dvh,62px);gap:4px}
+#home .lounge-wordmark {font-size:clamp(22px,6.4vw,28px);font-weight:800;letter-spacing:-.055em;gap:7px}
+#home .lounge-mark {width:1.42em;height:1.08em}
+#home .lounge-nav a {width:44px;justify-content:center;padding:0}
+#home .lounge-nav a::after,#home .lounge-nav a span,#home #edit-name :is(#display-name,svg) {display:none}
+#home .lounge-nav a svg {width:23px;height:23px}
+#home #edit-name {width:44px}
+#home #lounge-avatar {width:38px;height:38px;font-size:18px;background:#ffd4b5}
+#home .guest-face #lounge-avatar {background:#ffd4b5 url(/avatars/6.svg) center/cover;color:transparent}
+#home .lounge-hero {display:flex;flex:1 0 auto;flex-direction:column;justify-content:space-evenly;width:100%;text-align:center;padding:0;gap:inherit}
+#home .lounge-intro {display:contents}
+#home h1 {font:810 clamp(37px,min(14.2vw,7.4dvh),68px)/1.015 WatchifyPhone,Inter,system-ui,sans-serif;letter-spacing:-.057em;word-spacing:.035em;color:#191715;margin:0}
+#home h1 span {position:relative;color:#f34415}
+#home h1 span svg:not(.lounge-mark) {position:absolute;top:96%;left:-5%;width:112%;height:23%;fill:currentColor;stroke:none}
+#home .lounge-intro p {font-size:clamp(14px,min(4.24vw,2.18dvh),19px);line-height:1.42;font-weight:460;letter-spacing:-.024em;color:#514e4b;margin:8px 0 0}
+.phone-scene {position:relative;width:min(100%,51dvh,560px);aspect-ratio:1.5;order:1;flex:none}
+#home .phone-scene svg,#home #lounge-friends {position:absolute;inset:0;width:100%;height:100%;margin:0;pointer-events:none}
+#home .phone-scene svg {color:#ff5927;stroke:none;fill:currentColor}
+#home .lounge-actions {order:2;display:grid;grid-template-columns:1fr;gap:clamp(9px,1.55dvh,14px);width:min(88%,480px)}
+#home .lounge-actions button {border:1.5px solid #dfdcd7;border-radius:17px;background:#fff;min-height:clamp(48px,7dvh,62px);font-size:clamp(16px,4.45vw,19px);font-weight:695;gap:10px}
+#home .lounge-actions button svg {display:block;width:1.3em;height:1.3em;stroke-width:2}
+#home #open-create {color:#fff;background:#ef4011;border-color:#ed4012;box-shadow:0 5px 12px #eb4c131c}
+#home .lounge-privacy {order:3;display:flex;color:#6a655f;justify-content:center;gap:6px;font-weight:470;font-size:clamp(12px,3.45vw,15px);margin:0}
+#home .lounge-footer {width:min(88%,480px);justify-content:center;min-height:0}
+#home .lounge-footer:has(#install-app.hidden),#home .lounge-footer>span {display:none}
+#home #lounge-entry {width:min(100%,500px);max-width:100%;max-height:95dvh;margin:auto auto 0;padding:20px 6vw max(26px,env(safe-area-inset-bottom));border-radius:28px 28px 0 0;background:#fffbf6}
+#home #lounge-entry:before {content:"";display:block;width:40px;height:4px;border-radius:4px;margin:-10px auto 12px;background:#ded8d2}
+#home #lounge-entry h2 {font-size:26px}
+#home #lounge-entry input {border-radius:14px;background:white}
+#home #lounge-entry :is(#join,#create,#save-name) {background:#ef4011;color:white;border-radius:16px}
+@media(max-height:680px){
+  #home {padding-block:max(7px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-bottom));gap:8px}
+  .phone-scene {width:min(96%,47dvh)}
+}
+@media(max-height:490px){
+  #home {height:100dvh}
+  .phone-scene {width:min(65vw,340px)}
+}
+
+/* Room header, connection details and player. */
+#room.mobile-cinema {
+  --edge:clamp(10px,3.3vw,16px);--pad:clamp(11px,3.6vw,18px);
+  height:100dvh;min-height:0;background:#0e0f11;gap:0;overflow:auto;
+  padding:env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left);
+  scrollbar-width:none;
+}
+#room.mobile-cinema>header {
+  flex:none;grid-template-columns:auto auto minmax(0,1fr) auto auto;grid-template-rows:1fr;
+  width:100%;padding:0 4%;height:clamp(58px,7.9dvh,72px);min-height:0;
+  background:#0e0f11;gap:10px;border:0;border-bottom:1px solid #ffffff0d;border-radius:0;
+}
+#room.mobile-cinema>header #menubtn {grid-area:1/1;display:grid;place-items:center;background:#232427;width:42px;height:42px;padding:0;border:0;border-radius:13px}
+#room.mobile-cinema>header #menubtn svg {width:20px;height:20px}
+#room.mobile-cinema>header .room-logo {grid-area:1/2;width:clamp(27px,7.68vw,34px);height:auto;margin-right:-4px}
+#room.mobile-cinema>header #roomtitle {display:block;grid-area:1/3;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:clamp(18px,5.65vw,25px);letter-spacing:-.055em}
+#room.mobile-cinema>header :is(#invitebtn,#chat-toggle,#endparty,.sp,#recapbtn) {display:none!important}
+#room.mobile-cinema .phone-icon {display:flex;align-items:center;justify-content:center;width:42px;height:42px;background:none;color:white;padding:0;border:none;border-radius:13px}
+#room.mobile-cinema header .phone-icon {grid-area:1/5;background:#391c1c;color:#ff725f}
+#room.mobile-cinema header .phone-invite {grid-area:1/4;background:white;color:#151517;font-size:14px;height:40px;width:auto;gap:7px;padding:0 14px;font-weight:720;letter-spacing:-.02em}
+.phone-icon svg,.phone-code svg,.phone-bar svg {width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.phone-invite svg {width:18px;stroke-width:2.2}
+#room.mobile-cinema>main {align-self:stretch;gap:0;flex:none;margin:var(--edge) var(--edge) 0;min-width:0}
+.phone-meta {display:flex;justify-content:space-between;align-items:center;flex:none;height:clamp(42px,5.7dvh,53px);border-radius:22px 22px 0 0;padding-inline:var(--pad);background:#19191c}
+.phone-code {display:flex;gap:5px;align-items:center;color:#cdc8c6;font-size:13px;cursor:pointer}
+#room .phone-meta #roomcode {background:none;border:0;font-size:13px;font-weight:730;letter-spacing:.035em;padding:0;min-height:40px;min-width:0}
+.phone-code svg {width:15px;margin-left:2px;pointer-events:none}
+#room .phone-meta #sync-status {font-size:12px;color:#8ee2b8;font-weight:510}
+#room.mobile-cinema #stage {width:100%;min-height:0;flex:none;aspect-ratio:16/9;height:auto;border-radius:0 0 22px 22px;box-shadow:none}
+#room.mobile-cinema #stage.watchify-faux-fullscreen,#room.mobile-cinema #stage:fullscreen {height:100dvh!important;border-radius:0}
+#room.mobile-cinema #stage:has(#empty:not(.hidden)) {height:auto!important;aspect-ratio:auto;background:transparent}
+#room.mobile-cinema #empty {position:relative;display:block;padding:0 var(--pad) clamp(14px,2dvh,20px);overflow:visible;background:transparent;border:0}
+#room.mobile-cinema>main:has(#empty:not(.hidden)) {position:relative;isolation:isolate}
+#room.mobile-cinema>main:has(#empty:not(.hidden))::before {content:"";position:absolute;inset:0 0 var(--bar);z-index:-1;border-radius:22px;background:radial-gradient(ellipse at 50% 12%,#4a2114,#291a18 38%,#19191c 82%);border:1px solid #ffffff0d}
+#room.mobile-cinema>main:has(#empty:not(.hidden)) .phone-meta {background:transparent}
+#room #empty .empty-content {gap:0;max-width:490px}
+.phone-art {position:relative;aspect-ratio:1.46;height:clamp(95px,15.5dvh,163px);margin:-3px auto 0}
+.phone-art .room-mascots {height:100%;width:100%;max-width:100%;object-fit:contain}
+.phone-art svg {position:absolute;top:0;left:-21%;width:142%;height:100%;color:#ff7845;fill:currentColor;stroke-linecap:round}
+#room #empty strong {font-size:clamp(20px,6.1vw,28px);letter-spacing:-.048em;font-weight:780;line-height:1.22;margin:clamp(6px,1.2dvh,14px) 0 0}
+#room #empty p {color:#c4bebb;font-size:clamp(13px,3.55vw,16px);letter-spacing:-.017em;line-height:1.22;margin:6px 0 0;max-width:none}
+#room #empty #empty-invite {display:none}
+#room #empty .room-source-cards {gap:min(2vw,11px);margin:clamp(13px,2.3dvh,24px) 0 12px}
+#room #empty .room-source-cards :is(#empty-add,button) {display:flex;width:100%;border-radius:15px;height:clamp(68px,9.2dvh,86px);min-height:0;gap:9px;background:#262629;border:1px solid #3b393b;font-size:clamp(11px,3.35vw,15px);padding:0;white-space:nowrap}
+.room-source-cards b {font-weight:650;letter-spacing:-.02em}
+.room-source-cards svg {width:25px;height:25px}
+#room #empty .src {display:flex!important;flex-wrap:nowrap;width:100%;padding:0;gap:9px;background:none;border:0;box-shadow:none}
+#room #empty .src button:not(#load) {display:none}
+#room #empty .src #url {flex:1;min-width:0;height:clamp(45px,5.65dvh,51px);font-size:16px;letter-spacing:-.02em;background:#101113;border:1px solid #3b393c;padding:0 14px;border-radius:13px}
+#room #empty .src #url:focus {border-color:#ff734e}
+#room #empty #load {flex:none;width:auto;font-weight:700;font-size:15px;background:#e74414;color:white;border:0;border-radius:13px;padding:0 14px}
+#room #url::placeholder,#room #chatin::placeholder {font-size:14px;color:#a1a1aa}
+.phone-change {align-self:center;font-size:14px;background:#29282a;margin-top:10px;padding:10px 16px}
+#room #controlhint {margin:0;padding:5px;text-align:center}
+#room.mobile-cinema {--bar:clamp(56px,7.55dvh,70px)}
+.phone-bar {display:flex;align-items:center;justify-content:space-between;height:var(--bar);background:#0e0f11;flex:none}
+#room .phone-bar #reactbar {display:flex;flex:1;gap:0;padding:0;align-items:center}
+#room .phone-bar #reactbar:after {content:"";height:21px;width:1px;background:#35363a;margin:0 2vw}
+#room .phone-bar .rb {margin:0;min-width:0;font-size:clamp(19px,5.65vw,25px);height:44px;padding:0}
+#room.mobile-cinema .phone-bar .phone-icon {height:44px;width:12vw;max-width:60px}
+#room #chat-sidebar {align-self:stretch;position:relative;display:flex;flex:1 0 235px;min-height:235px;height:auto;max-height:none;background:#18191c;border:0;border-top:1px solid #ffffff0d;border-radius:23px 23px 0 0;padding:0 4.1% max(13px,env(safe-area-inset-bottom))}
+#room #chat-sidebar .v2-chat-heading {order:-1;min-height:54px;gap:9px;padding:0;letter-spacing:-.038em;font-weight:740;font-size:17px;border-bottom:1px solid #2d2e31}
+#room #chat-sidebar .phone-members {display:flex;align-items:center;margin-left:auto;gap:7px;padding:0;background:none;color:#c7c7cd;font-size:12px;min-height:44px;font-weight:520}
+.phone-members .member-initial {background:var(--face,none) center/cover,#ffc18b;color:transparent;width:25px;height:25px}
+#room #chat-sidebar .phone-icon {width:38px;margin-right:-7px}
+#room #chat-sidebar .phone-icon svg {width:19px}
+#room #chat-sidebar:not(.show-members) #users {display:none}
+#room #chat-sidebar #users {padding:8px 0;max-height:35%}
+#room #chat-sidebar .room-quiet {gap:0}
+#room #chat-sidebar .room-quiet p {font-size:13px;margin-bottom:4px}
+#room .room-copy-invite {font-size:14px;display:flex;align-items:center;color:#ff8258;background:none;border:none;margin:0;min-height:36px;gap:6px;padding:0 10px}
+#room .room-copy-invite svg {width:17px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round}
+#room #chat-sidebar #msgs {min-height:0;padding:10px 0}
+#room #chat-sidebar #typing:empty {display:none}
+#room #chat-sidebar #typing {padding:0 0 3px}
+#room .quick-messages {flex:none;flex-wrap:nowrap;margin:0 0 10px;gap:7px}
+#room .quick-messages button {flex:auto;min-width:0;padding:0 3px;white-space:nowrap;letter-spacing:-.02em;font-size:clamp(11px,3.1vw,14px);font-weight:550}
+#room #chat-sidebar #chatform {flex:none;margin:0;padding:0;gap:9px}
+#room #chat-sidebar #chatform #chatin {height:clamp(45px,5.65dvh,51px);background:#242529;border-color:#38393d;font-size:16px}
+#room #chat-sidebar #chatform #chatin:focus {border-color:#ff734e}
+#room #chat-sidebar #chatform button {width:clamp(45px,5.65dvh,51px);height:auto;background:#e74414;color:#fff}
+#room.mobile-cinema.phone-chat>main {display:none}
+#room.mobile-cinema.phone-chat #chat-sidebar {flex:1 0 240px}
+#room.mobile-cinema.chat-collapsed #chat-toggle {display:grid!important;grid-area:1/4;justify-self:center;padding:8px;width:42px}
+#room.mobile-cinema.chat-collapsed .phone-invite,#chat-toggle-label {display:none}
+#toast {z-index:75;width:max-content;max-width:90vw;pointer-events:none}
+#menumodal .panel {max-height:calc(100dvh - 96px)}
+#mobile-tools-sheet #chat-privacy {margin-top:10px;padding:12px}
+@media(max-width:355px){
+  #room.mobile-cinema>header {gap:6px}
+  #room.mobile-cinema>header #menubtn,#room.mobile-cinema header .phone-icon {width:38px;height:40px}
+  #room.mobile-cinema header .phone-invite {width:auto;padding:0 10px;font-size:13px}
+  #room #empty #load {padding:0 12px}
+  #room .quick-messages {gap:4px}
+}
+@media(max-height:770px){
+  #room.mobile-cinema {--bar:51px}
+  .phone-art {height:clamp(75px,13.5dvh,104px)}
+  #room #empty .room-source-cards {margin:12px 0 9px}
+  #room #empty .room-source-cards :is(#empty-add,button) {height:63px;gap:6px}
+  .room-source-cards svg {width:22px;height:22px}
+  #room #empty strong {margin-top:5px;font-size:21px}
+  #room #empty p {margin-top:4px;font-size:13px}
+  .phone-meta {height:40px}
+  #room.mobile-cinema #empty {padding-bottom:12px}
+  #room #chat-sidebar .v2-chat-heading {min-height:46px}
+  #room #chat-sidebar {min-height:215px;flex-basis:215px}
+}
+@media(max-height:665px){
+  #room:not(.phone-chat) .quick-messages {display:none}
+  #room #chat-sidebar {min-height:170px;flex-basis:170px}
+}
+@media(max-height:630px){
+  #room #chat-sidebar {min-height:152px;flex-basis:152px;padding-bottom:max(9px,env(safe-area-inset-bottom))}
+  #room:not(.phone-chat) .room-quiet p {display:none}
+  #room.mobile-cinema>header {height:51px}
+  #room #empty .room-source-cards :is(#empty-add,button) {height:58px}
+  #room #empty .room-source-cards {margin-block:9px}
+  .phone-meta {height:37px}
+  .phone-art {height:70px}
+}
+@media(orientation:landscape) and (max-height:520px){
+  #room.mobile-cinema #stage {aspect-ratio:auto;height:72dvh}
+  #room.mobile-cinema>main {margin-top:6px}
+  #room.mobile-cinema #empty .empty-content {max-width:650px;display:grid;grid-template-columns:36% minmax(0,1fr);column-gap:12px}
+  .phone-art {grid-row:1 / 5;height:auto;width:92%}
+  #room #empty .room-source-cards {gap:8px}
+  #room #empty .room-source-cards :is(#empty-add,button) {font-size:12px}
+  #room #empty strong {font-size:19px}
+  #room #empty #load {padding-inline:12px}
+  #room #chat-sidebar {min-height:215px}
+}
+
+#room #empty strong .phone-pop {display:inline-block;vertical-align:middle;width:1.18em;height:1.18em;object-fit:contain}
+#room .quick-messages .phone-pop {width:1.15em;height:1.15em;vertical-align:middle}
+#room #chat-sidebar.show-members {min-height:310px}
+#room #chat-sidebar #users .member-initial {background:var(--face,none) center/cover,#ffc18b}
+#room #chat-sidebar:has(#reply-strip:not(.hidden)) .quick-messages {display:none}
+#home .lounge-hero {padding-top:clamp(4px,1.6dvh,20px)}
+@media(max-height:680px){#home .lounge-hero{padding-top:0}}
+
+@media(min-width:550px) and (max-height:520px) and (orientation:landscape) {
+  #home .lounge-nav {width:92%}
+  #home .lounge-hero {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-rows:repeat(4,auto);align-content:center;width:94%;gap:8px}
+  #home h1 {font-size:clamp(30px,9.5dvh,46px)}
+  #home .lounge-intro p {font-size:14px}
+  #home .phone-scene {grid-area:1/1/5/2;width:100%}
+  #home .lounge-actions {width:100%;max-width:340px;gap:7px}
+  #home .lounge-actions button {min-height:41px;font-size:15px}
+  #home .lounge-privacy {font-size:12px}
+}
+@media(max-width:549px) and (orientation:landscape) {
+  #room.mobile-cinema #empty .empty-content {display:flex}
+  .phone-art {width:100px}
+}
+#menumodal .mobile-menu-danger,#menumodal #leave-room {order:1}
+#room .phone-link {display:flex}
+#room #chat-sidebar .v2-chat-heading,#room #chat-sidebar #typing,#room #chat-sidebar #reply-strip {flex-shrink:0}
+#room #chat-sidebar #msgs .m {flex-shrink:0}

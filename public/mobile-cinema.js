@@ -1,180 +1,282 @@
-/* Watchify cinema-first mobile UI. Desktop DOM and player code are retained. */
+/* The same form controls, socket listeners and player survive viewport changes. */
 (() => {
   'use strict';
   const get = id => document.getElementById(id);
-  const room = get('room'), main = room?.querySelector('main');
-  const header = room?.querySelector('header');
-  const source = main?.querySelector('.src'), tools = main?.querySelector('.watch-options');
-  const chat = get('chat-sidebar'), chatToggle = get('chat-toggle'), emptyAdd = get('empty-add');
-  const menu = get('menuitems');
-  if (!room || !main || !header || !source || !tools || !chat || !chatToggle || !menu) return;
-  const mq = window.matchMedia('(max-width:860px)');
-  const sourceAnchor = document.createComment('Watchify source controls original location');
-  const toolsAnchor = document.createComment('Watchify viewing controls original location');
+  const room = get('room'), main = room.querySelector('main');
+  const header = room.querySelector('header'), menu = get('menuitems');
+  const source = main.querySelector('.src'), tools = main.querySelector('.watch-options');
+  const sourceAnchor = document.createComment('source'), toolsAnchor = document.createComment('tools');
   source.before(sourceAnchor);
   tools.before(toolsAnchor);
-  let mobile = false, active = '';
-  const make = (tag, cls, text) => {
+  const mq = window.matchMedia('(max-width:860px)');
+  const empty = get('empty'), chat = get('chat-sidebar'), users = get('users');
+  const make = (tag, cls, label) => {
     const node = document.createElement(tag);
-    if (cls) node.className = cls;
-    if (text) node.textContent = text;
+    node.className = cls;
+    if (label) node.textContent = label;
     return node;
   };
-  const scrim = make('button','mobile-sheet-scrim');
-  scrim.type='button';
-  scrim.setAttribute('aria-label','Close panel');
-  const createSheet = (id,title,cls) => {
-    const panel=make('section','mobile-sheet '+cls);
-    panel.id=id;
+  const button = (cls, label, handler) => {
+    const node = make('button', cls, label);
+    node.type = 'button';
+    node.onclick = handler;
+    return node;
+  };
+  const paths = {
+    exit: 'M10 4H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h5M9 12h12m-5-5 5 5-5 5',
+    invite: 'M15 20v-1a5 5 0 0 0-5-5H7a5 5 0 0 0-5 5v1M12.5 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0M19 7v7m-3.5-3.5h7',
+    mini: 'M20 9V6q0-2-2-2H4Q2 4 2 6v11q0 2 2 2h5M6 8l4 4m-4 0h4V8M13 13h9v7h-9Z',
+    tools: 'M3 7h5m4 0h9M3 17h10m4 0h4M12 7a2 2 0 1 1-4 0 2 2 0 0 1 4 0M17 17a2 2 0 1 1-4 0 2 2 0 0 1 4 0',
+    expand: 'M4 10V4h6m4 0h6v6M4 14v6h6m4 0h6v-6',
+    shrink: 'M10 4v6H4m10-6v6h6M4 14h6v6m4 0v-6h6',
+    copy: 'M10 8h9q2 0 2 2v9q0 2-2 2h-9q-2 0-2-2v-9q0-2 2-2ZM15 5q0-2-2-2H5Q3 3 3 5v8q0 2 2 2',
+    link: 'M10 14a5 5 0 0 0 7.2-.2l3-3a5 5 0 0 0-7-7l-1.9 1.9M14 10a5 5 0 0 0-7.2.2l-3 3a5 5 0 0 0 7 7l1.9-1.9'
+  };
+  const icon = key => '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="' + paths[key] + '"/></svg>';
+  const iconButton = (key, label, handler) => {
+    const node = button('phone-icon', '', handler);
+    node.setAttribute('aria-label', label);
+    node.innerHTML = icon(key);
+    return node;
+  };
+  let active = null, previous = null, mobile = false;
+  const scrim = button('mobile-sheet-scrim', '', closeLayers);
+  scrim.setAttribute('aria-label', 'Close panel');
+  const sheet = (id, title, cls) => {
+    const panel = make('section','mobile-sheet ' + cls);
+    panel.id = id;
     panel.setAttribute('role','dialog');
     panel.setAttribute('aria-modal','true');
     panel.setAttribute('aria-label',title);
     panel.setAttribute('aria-hidden','true');
-    const head=make('div','mobile-sheet-head');
-    head.append(make('h2','',title));
-    const close=make('button','ghost','Close');
-    close.type='button';
-    close.addEventListener('click',closeLayers);
-    head.append(close);
+    const head = make('div','mobile-sheet-head');
+    head.append(make('h2','',title),button('ghost','Close',closeLayers));
     panel.append(head);
     return panel;
   };
-  const sources=createSheet('mobile-source-sheet','Add a video','mobile-source-drawer');
-  const options=createSheet('mobile-tools-sheet','Player tools','mobile-tools-drawer');
-  const sourceHint=make('p','mobile-source-hint','Paste a supported video link, upload your own video, or choose from Google Drive. Queue keeps the next videos ready.');
-  const mobileActions=make('div','mobile-cinema-actions');
-  const actionSource=make('button','mobile-source-trigger','＋ Add video');
-  const actionPip=make('button','mobile-pip-trigger','▣ Mini-player');
-  actionSource.type=actionPip.type='button';
-  actionSource.onclick=()=>openSheet('source');
-  actionPip.onclick=()=>get('open-mini-player')?.click();
-  mobileActions.append(actionSource,actionPip);
-  main.querySelector('#stage')?.after(mobileActions);
-  const closeChat=make('button','ghost mobile-chat-close','×');
-  closeChat.type='button';
-  closeChat.setAttribute('aria-label','Close chat');
-  closeChat.onclick=()=>{if(mobile)window.setChatCollapsed?.(true); syncLayers();};
-  chat.querySelector('.v2-chat-heading')?.append(closeChat);
-  const badge=make('span','mobile-chat-badge');
-  badge.setAttribute('aria-hidden','true');
-  chatToggle.append(badge);
-  const unread=get('unread');
-  function paintBadge(){
-    if(!unread || unread.classList.contains('hidden')){badge.textContent='';return;}
-    const n=Number((unread.textContent||'').match(/^\d+/)?.[0]||0);
-    badge.textContent=n>99?'99+':n>0?String(n):'';
+  const sources = sheet('mobile-source-sheet','Add a video','mobile-source-drawer');
+  const options = sheet('mobile-tools-sheet','Player tools','mobile-tools-drawer');
+  const sourceHint = make('p','mobile-source-hint','Add a link, upload a file or choose a video from Drive.');
+  document.body.append(scrim, sources, options);
+  function closeLayers() {
+    if (!active) return;
+    active.classList.remove('is-open');
+    active.setAttribute('aria-hidden','true');
+    scrim.classList.remove('is-open');
+    room.inert = false;
+    active = null;
+    previous?.focus({preventScroll:true});
   }
-  if(unread){
-    new MutationObserver(paintBadge).observe(unread,{attributes:true,attributeFilter:['class'],characterData:true,childList:true,subtree:true});
-    paintBadge();
-  }
-  const addMenuItem=(title,fn,extra='')=>{
-    const node=make('button','ghost mobile-menu-action '+extra,title);
-    node.type='button';
-    node.onclick=()=>{get('closemenu')?.click();fn();};
-    return node;
-  };
-  const menuSource=addMenuItem('＋ Add a video',()=>openSheet('source'));
-  const menuTools=addMenuItem('⚙ Player tools',()=>openSheet('tools'));
-  const menuInvite=addMenuItem('Invite friends',()=>get('invitebtn')?.click());
-  const menuEnd=addMenuItem('End party',()=>get('endparty')?.click(),'mobile-menu-danger');
-  const endBtn=get('endparty');
-  function updateEndAction(){
-    menuEnd.classList.toggle('hidden',endBtn?.classList.contains('hidden')??true);
-  }
-  if(endBtn) new MutationObserver(updateEndAction).observe(endBtn,{attributes:true,attributeFilter:['class']});
-  updateEndAction();
-  function chatOpen(){return mobile && !room.classList.contains('chat-collapsed');}
-  function syncLayers(){
-    if(!mobile) return;
-    const open=active!=='' || chatOpen();
-    scrim.classList.toggle('is-open',open);
-    document.body.classList.toggle('mobile-sheet-active',open);
-    chatToggle.setAttribute('aria-label',chatOpen()?'Close live chat':'Open live chat');
-    chatToggle.title=chatOpen()?'Close chat':'Open chat';
-    sources.classList.toggle('is-open',active==='source');
-    options.classList.toggle('is-open',active==='tools');
-    sources.setAttribute('aria-hidden',String(active!=='source'));
-    options.setAttribute('aria-hidden',String(active!=='tools'));
-  }
-  function closeLayers(){
-    active='';
-    if(mobile && chatOpen())window.setChatCollapsed?.(true);
-    syncLayers();
-  }
-  function openSheet(kind){
-    if(!mobile)return;
-    if(chatOpen())window.setChatCollapsed?.(true);
-    active=kind;
-    syncLayers();
-    const focus=kind==='source'?get('url'):options.querySelector('.mobile-sheet-head button');
-    requestAnimationFrame(()=>focus?.focus({preventScroll:true}));
-  }
-  scrim.onclick=closeLayers;
-  document.addEventListener('keydown',event=>{
-    if(mobile && event.key==='Escape'&&(active||chatOpen())){event.preventDefault();closeLayers();}
-  });
-  const originalEmptyAction=emptyAdd?.onclick;
-  if(emptyAdd)emptyAdd.addEventListener('click',event=>{
-    if(!mobile)return;
-    event.preventDefault();
-    event.stopImmediatePropagation();
-    openSheet('source');
-  },true);
-  // Unchanged original media handlers run before these passive close handlers.
-  get('load')?.addEventListener('click',()=>{if(mobile && get('url')?.value.trim())closeLayers();});
-  get('pick')?.addEventListener('click',()=>{if(mobile)closeLayers();});
-  get('drivepick')?.addEventListener('click',()=>{if(mobile)closeLayers();});
-  get('queuebtn')?.addEventListener('click',()=>{if(mobile)closeLayers();});
-  get('features-toggle')?.addEventListener('click',()=>{
-    if(!mobile)return;
+  function openSheet(panel) {
+    if (!mobile) return;
     closeLayers();
-    const pane=get('feature-panel');
-    if(pane && !pane.classList.contains('hidden'))
-      requestAnimationFrame(()=>pane.scrollIntoView({behavior:'smooth',block:'start'}));
+    previous = document.activeElement;
+    active = panel;
+    room.inert = true;
+    panel.setAttribute('aria-hidden','false');
+    panel.classList.add('is-open');
+    scrim.classList.add('is-open');
+    const focus = panel === sources && !get('url').disabled ? get('url') : panel.querySelector('button');
+    focus.focus({preventScroll:true});
+  }
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && active) closeLayers();
+    else if (e.key === 'Escape' && mobile) {
+      setExpanded(false);
+      showMembers(false);
+    }
   });
-  chatToggle.addEventListener('click',()=>{
-    if(!mobile)return;
-    active='';
-    syncLayers();
-    if(chatOpen())requestAnimationFrame(()=>get('chatin')?.focus({preventScroll:true}));
+  for (const id of ['load','pick','drivepick','queuebtn','features-toggle']) {
+    get(id).addEventListener('click', () => {
+      if (!mobile) return;
+      if (id !== 'load' || get('url').value.trim()) closeLayers();
+      if (id === 'features-toggle' && !get('feature-panel').classList.contains('hidden'))
+        get('feature-panel').scrollIntoView({block:'start'});
+    });
+  }
+  const meta = make('div','phone-meta'), bar = make('div','phone-bar');
+  const label = make('span','phone-code-label','Room');
+  const codeGroup = make('div','phone-code');
+  codeGroup.append(label);
+  codeGroup.insertAdjacentHTML('beforeend',icon('copy'));
+  codeGroup.onclick = e => { if (e.target !== get('roomcode')) get('roomcode').click(); };
+  const leave = iconButton('exit','Leave room',()=>get('leave-room').click());
+  const invite = iconButton('invite','Invite friends',()=>get('invitebtn').click());
+  invite.classList.add('phone-invite');
+  invite.append('Invite');
+  const change = button('phone-change','＋ Change video',()=>openSheet(sources));
+  const mini = iconButton('mini','Mini-player',()=>get('open-mini-player').click());
+  const playerTools = iconButton('tools','Player tools',()=>openSheet(options));
+  bar.append(mini,playerTools);
+  const members = button('phone-members','',()=>showMembers(!chat.classList.contains('show-members')));
+  const expand = iconButton('expand','Expand chat',()=>setExpanded(!room.classList.contains('phone-chat')));
+  function showMembers(on) {
+    chat.classList.toggle('show-members',on);
+    members.setAttribute('aria-expanded',String(on));
+  }
+  function setExpanded(on) {
+    room.classList.toggle('phone-chat',on);
+    expand.innerHTML = icon(on?'shrink':'expand');
+    expand.setAttribute('aria-label',on?'Restore player':'Expand chat');
+    if (mobile) room.scrollTop = 0;
+  }
+  function paintMembers() {
+    const people = users.querySelectorAll('.room-member');
+    const face = people[0]?.querySelector('.member-initial');
+    members.textContent = people.length + ' watching';
+    if (face) members.prepend(face.cloneNode(true));
+  }
+  const memberObserver = new MutationObserver(() => queueMicrotask(paintMembers));
+  const menuItem = (title, fn) => button('ghost mobile-menu-action',title,()=>{
+    get('closemenu').click();
+    fn();
   });
-  get('menubtn')?.addEventListener('click',()=>{
-    if(mobile)closeLayers();
+  const theatre = menuItem('Theatre mode',()=>{
+    setExpanded(false);
+    if (room.classList.contains('chat-collapsed')) window.setChatCollapsed?.(false);
+    else window.setChatCollapsed?.(true);
   });
-  const restore=()=>{
-    active='';mobile=false;
-    sources.classList.remove('is-open');
-    options.classList.remove('is-open');
+  function paintTheatre() {
+    theatre.textContent = room.classList.contains('chat-collapsed') ? 'Show chat' : 'Theatre mode';
+  }
+  const menuTools = menuItem('Player tools',()=>openSheet(options));
+  const menuQueue = menuItem('Video queue',()=>get('queuebtn').click());
+  const menuEnd = menuItem('End party',()=>get('endparty').click());
+  menuEnd.classList.add('mobile-menu-danger');
+  const paintEnd = () => menuEnd.classList.toggle('hidden',get('endparty').classList.contains('hidden'));
+  const endObserver = new MutationObserver(paintEnd);
+  const theatreObserver = new MutationObserver(paintTheatre);
+  const actions = [menuTools,menuQueue,theatre,menuEnd];
+  const input = get('url'), originalPlaceholder = input.placeholder;
+  // Keep the real link form inline until playback starts. Never reparent the media.
+  function placeSource() {
+    if (!mobile) return;
+    const playing = empty.classList.contains('hidden');
+    if (playing) sources.insertBefore(source,sourceHint);
+    else {
+      if (active === sources) closeLayers();
+      empty.querySelector('.empty-content').append(source);
+    }
+    change.hidden = !playing;
+  }
+  const sourceObserver = new MutationObserver(placeSource);
+  const star = make('div','phone-art');
+  star.innerHTML = '<svg aria-hidden="true" viewBox="0 0 278 130"><path d="M223 5Q224 17 235 18Q225 20 223 32Q221 20 211 18Q221 17 223 5M244 23Q245 30 251 31Q245 32 244 39Q243 32 237 31Q243 30 244 23"/><path d="M75 21 65 11M66 31 53 27M86 16 83 6" stroke="currentColor" stroke-width="3.7"/></svg>';
+  const mascot = room.querySelector('.room-mascots');
+  const movieTitle = empty.querySelector('strong');
+  const fullTitle = movieTitle.textContent;
+  const popcorn = () => {
+    const img = make('img','phone-pop');
+    img.src = '/mascot-popcorn.png';
+    img.alt = '🍿';
+    return img;
+  };
+  const linkIcon = make('span','phone-link');
+  linkIcon.innerHTML = icon('link');
+  let quietText;
+  let ready = false;
+  function decorate() {
+    const quick = chat.querySelector('.quick-messages');
+    if (!quick) return;
+    if (mobile) {
+      const quiet = chat.querySelector('.room-quiet p');
+      quietText = [...quiet.childNodes];
+      quiet.replaceChildren(quietText.at(-1));
+      chat.querySelector('.room-copy-invite').prepend(linkIcon);
+      movieTitle.replaceChildren(fullTitle.replace('🍿',''), popcorn());
+      quick.firstElementChild.replaceChildren('Ready? ',popcorn());
+      bar.prepend(get('reactbar'));
+      get('chatform').before(quick);
+      paintMembers();
+      memberObserver.observe(users,{childList:true});
+    } else {
+      if (quietText) chat.querySelector('.room-quiet p').replaceChildren(...quietText);
+      linkIcon.remove();
+      movieTitle.textContent = fullTitle;
+      quick.firstElementChild.textContent = 'Ready? 🍿';
+      chat.querySelector('.room-quiet').append(quick);
+      memberObserver.disconnect();
+    }
+  }
+  function restore() {
+    closeLayers();
+    setExpanded(false);
+    showMembers(false);
+    mobile = false;
+    for (const observer of [sourceObserver,memberObserver,theatreObserver,endObserver]) observer.disconnect();
     sourceAnchor.after(source);
     toolsAnchor.after(tools);
-    menuSource.remove();menuTools.remove();menuInvite.remove();menuEnd.remove();
+    star.before(mascot);
+    get('roomtitle').after(get('roomcode'),get('sync-status'));
+    get('typing').after(get('reactbar'));
+    chat.querySelector('.v2-chat-heading').append(get('chat-privacy'));
+    for (const el of [...actions,meta,bar,star,leave,invite,change,expand,members]) el.remove();
     room.classList.remove('mobile-cinema');
-    document.body.classList.remove('mobile-sheet-active');
-    scrim.classList.remove('is-open');
-    // The regular desktop sidebar should be visible after switching modes.
+    input.placeholder = originalPlaceholder;
     window.setChatCollapsed?.(false);
-  };
-  const applyMode=()=>{
-    if(mq.matches){
-      if(mobile)return;
-      mobile=true;
-      room.classList.add('mobile-cinema');
-      sources.append(source,sourceHint);
-      options.append(tools);
-      menu.prepend(menuEnd);
-      menu.prepend(menuInvite);
-      menu.prepend(menuTools);
-      menu.prepend(menuSource);
-      window.setChatCollapsed?.(true);
-      syncLayers();
-    }else if(mobile){
-      restore();
-    }
-  };
-  document.body.append(scrim,sources,options);
-  window.addEventListener('pagehide',()=>{active='';});
-  if(mq.addEventListener)mq.addEventListener('change',applyMode);
-  else mq.addListener(applyMode);
+    if (ready) decorate();
+  }
+  function applyMode() {
+    if (mobile === mq.matches) return;
+    if (!mq.matches) return restore();
+    mobile = true;
+    room.classList.add('mobile-cinema');
+    sources.append(source,sourceHint);
+    options.append(tools);
+    header.append(invite,leave);
+    label.after(get('roomcode'));
+    meta.append(codeGroup,get('sync-status'));
+    main.prepend(meta);
+    mascot.before(star);
+    star.append(mascot);
+    get('stage').after(change,bar);
+    chat.querySelector('.v2-chat-heading').append(members,expand);
+    menu.prepend(...actions);
+    options.append(get('chat-privacy'));
+    input.placeholder = 'Paste a video link';
+    window.setChatCollapsed?.(false);
+    paintEnd();
+    paintTheatre();
+    placeSource();
+    const watchClass = {attributes:true,attributeFilter:['class']};
+    sourceObserver.observe(empty,watchClass);
+    theatreObserver.observe(room,watchClass);
+    endObserver.observe(get('endparty'),watchClass);
+  }
+  mq.addEventListener('change',applyMode);
   applyMode();
+  // room-refresh builds quick replies and positions reactions after this script.
+  document.addEventListener('DOMContentLoaded',()=>{
+    ready = true;
+    if (mobile) decorate();
+    mq.addEventListener('change',()=>{if (mobile) decorate();});
+  });
+})();
+
+/* Preserve the desktop artwork and copy when the phone layout is removed. */
+(() => {
+  const mq = matchMedia('(max-width:860px)');
+  const name = document.getElementById('display-name');
+  const guest = () => name.parentElement.classList.toggle('guest-face',mq.matches && name.textContent === 'Guest');
+  new MutationObserver(guest).observe(name, {childList:true});
+  const hero = document.querySelector('.lounge-hero');
+  const photo = document.getElementById('lounge-friends');
+  const heading = hero.querySelector('h1');
+  const original = [...heading.childNodes];
+  const scene = document.createElement('div');
+  scene.className = 'phone-scene';
+  scene.innerHTML = '<svg viewBox="0 0 390 260" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="4.5"><path d="M91 48 78 32M78 59 57 53M110 42 106 25"/></g><path d="M289 7Q291 23 304 24Q290 27 289 42Q286 27 274 25Q287 22 289 7ZM314 28Q315 36 322 37Q315 38 314 46Q313 38 306 37Q313 36 314 28Z"/></svg>';
+  function layout() {
+    guest();
+    if (mq.matches) {
+      heading.innerHTML = 'Movie night,<br><span>sorted.<svg aria-hidden="true" viewBox="0 0 192 14" preserveAspectRatio="none"><path d="M2 11Q45 -1 119 1Q161 2 188 9C191 10 190 12 187 12Q110 1 6 14Q-2 14 2 11Z"/></svg></span>';
+      hero.append(scene);
+      scene.prepend(photo);
+    } else if (scene.isConnected) {
+      scene.replaceWith(photo);
+      heading.replaceChildren(...original);
+    }
+  }
+  mq.addEventListener('change', layout);
+  layout();
 })();

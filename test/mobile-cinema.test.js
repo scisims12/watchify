@@ -28,3 +28,22 @@ test('mobile transfers original video and tool controls, without duplicating pla
  assert.match(js,/toolsAnchor\.after\(tools\)/);
  assert.match(js,/window\.setChatCollapsed\?\.\(true\)/);
 });
+
+test('phone styles are gated at the existing breakpoint and load after the room theme',()=>{
+ const html=read('public/index.html');
+ const css=read('public/phone.css');
+ assert.ok(html.indexOf('href="/phone.css" media="(max-width:860px)"')>html.indexOf('href="/room-refresh.css"'));
+ assert.match(css,/#home \.lounge-actions\s*\{[^}]*grid-template-columns:1fr/);
+ assert.match(css,/#room #empty \.src\s*\{display:flex!important/);
+ assert.match(css,/#room\.mobile-cinema\.phone-chat>main\s*\{display:none/);
+ for(const [,path] of css.matchAll(/url\(['"]?(\/[^'")]+)['"]?\)/g))assert.ok(fs.existsSync('public'+path),path);
+});
+
+test('mobile layout reuses live room state, keeps the player mounted and restores header controls',()=>{
+ const js=read('public/mobile-cinema.js');
+ assert.match(js,/label\.after\(get\('roomcode'\)\)/);
+ assert.match(js,/get\('roomtitle'\)\.after\(get\('roomcode'\),get\('sync-status'\)\)/);
+ assert.match(js,/bar\.prepend\(get\('reactbar'\)\)/);
+ assert.match(js,/get\('chatform'\)\.before\(quick\)/);
+ assert.doesNotMatch(js,/createElement\(['"](?:video|iframe)['"]|watchify\.example|5YLEVS|1 watching/);
+});
