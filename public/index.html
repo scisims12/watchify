@@ -320,6 +320,7 @@ aside{border-radius:26px;display:flex;flex-direction:column;min-height:0;overflo
 <link rel="stylesheet" href="/desktop-clean.css">
 <link rel="stylesheet" href="/invite-card.css">
 <link rel="stylesheet" href="/lounge.css">
+<link rel="stylesheet" href="/room-refresh.css">
 </head>
 <body>
 
@@ -373,7 +374,7 @@ aside{border-radius:26px;display:flex;flex-direction:column;min-height:0;overflo
     <b id="roomtitle">Watchify</b>
     <button class="code" id="roomcode" type="button" title="Copy room code"></button><span id="sync-status" role="status">Connecting</span>
     <span class="sp"></span><span id="watching-avatars" aria-hidden="true"></span>
-    <button class="ghost" id="invitebtn">+ Invite</button><button class="ghost chat-toggle" id="chat-toggle" type="button" aria-controls="chat-sidebar" aria-expanded="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v12H9l-5 4z"/></svg><span id="chat-toggle-label">Hide chat</span></button>
+    <button class="ghost" id="invitebtn">+ Invite friends</button><button class="ghost chat-toggle" id="chat-toggle" type="button" aria-controls="chat-sidebar" aria-expanded="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v12H9l-5 4z"/></svg><span id="chat-toggle-label">Hide chat</span></button>
     <button class="ghost" id="brbbtn">BRB</button>
     <button class="ghost hidden" id="recapbtn" aria-hidden="true" tabindex="-1">Recap</button>
     <button class="ghost hidden" id="requestremote">Request remote</button>
@@ -386,7 +387,7 @@ aside{border-radius:26px;display:flex;flex-direction:column;min-height:0;overflo
   </header>
   <main>
     <div class="stage" id="stage">
-      <div class="empty" id="empty"><div class="empty-content"><div class="empty-icon"><svg viewBox="0 0 48 48" aria-hidden="true"><rect x="6" y="10" width="36" height="28" rx="5"/><path d="m21 18 10 6-10 6z"/></svg></div><span class="empty-kicker">YOUR CINEMA IS READY</span><strong>Start the movie night.</strong><p>Add a video, upload a file or choose from Google Drive.</p><button type="button" class="ghost" id="empty-add">+ Add a video</button><button type="button" class="ghost" id="empty-invite">Invite friends</button><div class="empty-sources"><span>YouTube</span><span>Google Drive</span><span>Vimeo</span><span>Video file</span></div></div></div>
+      <div class="empty" id="empty"><div class="empty-content"><img class="room-mascots" src="/room-mascots.png" alt="Watchify friends on a sofa"><strong>Start the movie night 🍿</strong><p>Choose what to watch together</p><div class="room-source-cards"><button type="button" id="empty-add"><span aria-hidden="true">↗</span><b>Paste link</b><small>YouTube, Vimeo, URL</small></button><button type="button" id="empty-upload"><span aria-hidden="true">↑</span><b>Upload file</b><small>From your device</small></button><button type="button" id="empty-drive"><span aria-hidden="true">△</span><b>Google Drive</b><small>Pick from Drive</small></button></div><button type="button" class="ghost" id="empty-invite">Invite friends</button></div></div>
       <div id="reactions" aria-hidden="true"></div>
       <div id="movie-chat-alerts" role="region" aria-label="Incoming chat previews"></div>
       <div id="waitpill" class="hidden" role="status"></div>
@@ -426,8 +427,8 @@ aside{border-radius:26px;display:flex;flex-direction:column;min-height:0;overflo
     <div id="controlhint" class="hint hidden" role="status">Only the host controls playback</div>
     <div id="prog"><i></i></div>
     <div class="src glass">
-      <input id="url" type="text" placeholder="Paste a YouTube, Vimeo or any video link" aria-label="Video link">
-      <button id="load">Play</button>
+      <input id="url" type="text" placeholder="Or paste a video link here" aria-label="Video link">
+      <button id="load">▶ Play</button>
       <button class="ghost" id="pick">Upload</button>
       <button class="ghost" id="drivepick">Drive</button>
       <button class="ghost" id="queuebtn">Queue</button>
@@ -513,16 +514,16 @@ aside{border-radius:26px;display:flex;flex-direction:column;min-height:0;overflo
 <div id="conn" class="glass hidden" role="status"><i></i>Reconnecting…</div>
 <button id="unread" class="hidden" aria-live="polite">New messages</button>
 <div id="settingsmodal" class="overlay hidden" role="dialog" aria-modal="true" aria-label="Room settings"><div class="panel glass settings-panel">
- <div class="settings-head"><h2>Room settings</h2><button class="ghost" id="closesettings" aria-label="Close settings">Close</button></div>
+ <div class="settings-head"><h2>Room settings</h2><button id="save-settings-all" type="button">Save changes</button><button class="ghost" id="closesettings" aria-label="Close settings">Close</button></div>
  <div class="settings-content" tabindex="0" role="region" aria-label="Room settings options">
-<section class="settings-card"><h3>Buffering</h3><div class="segments" role="group" aria-label="Buffer policy"><button type="button" data-buffer-mode="smart">Smart</button><button type="button" data-buffer-mode="together">Together</button><button type="button" data-buffer-mode="uninterrupted">Uninterrupted</button></div><p class="hint">Smart waits up to 5 seconds. Together waits for everyone to be ready. Uninterrupted keeps playing. Drive stalls only affect your device.</p></section>
-  <section class="settings-card"><h3>🎮 Playback controls</h3><div class="segments" role="group" aria-label="Control mode"><button data-mode="everyone">Everyone</button><button data-mode="host">Host only</button><button data-mode="ask">Ask host</button></div><p class="hint">Choose who can play, pause and seek for everyone.</p></section>
-  <section class="settings-card"><h3>🎨 Room appearance</h3><div class="vibe-grid" role="group" aria-label="Room vibe"><button data-vibe="cinema" style="--tone:#ff461c"><span class="vibe-dot"></span>Cinema</button><button data-vibe="cozy" style="--tone:#e8a54d"><span class="vibe-dot"></span>Cozy</button><button data-vibe="date" style="--tone:#ed68ae"><span class="vibe-dot"></span>Date night</button><button data-vibe="party" style="--tone:#bb56ed"><span class="vibe-dot"></span>Party</button></div></section>
-  <section class="settings-card"><h3>📅 Movie night</h3><input id="schedtitle" type="text" maxlength="60" placeholder="Title, e.g. Saturday movie night" aria-label="Movie night title"><input id="schedat" type="datetime-local" aria-label="Start time"><p id="schedstatus" class="hint schedule-status hidden" role="status"></p><div class="panel-row"><button id="saveschedule" class="settings-primary">Schedule movie night</button><button id="clearschedule" class="ghost hidden">Clear schedule</button></div><p class="hint">Friends can join early and chat in the lobby before the movie starts.</p></section>
-  <section class="settings-card"><h3>🔐 Privacy &amp; access</h3><label class="settings-switch"><span>Lock room</span><input id="roomlock" type="checkbox"><span class="switch-track" aria-hidden="true"></span></label><div id="lockfields" class="hidden"><input id="lockpassword" type="text" maxlength="64" placeholder="Password for new members" aria-label="Room password"><p class="hint">Enter a password to save a locked room.</p></div><button id="savelock" class="settings-primary">Save access</button></section>
-  <section class="settings-card"><h3>🏠 Room details</h3><label class="settings-field" for="roomname">Room name</label><input id="roomname" type="text" maxlength="40" placeholder="Give this room a name (optional)" aria-label="Room name"><label class="settings-field" for="maxmembers">Member limit</label><input id="maxmembers" type="text" inputmode="numeric" maxlength="2" placeholder="No limit" aria-label="Maximum members"><p class="settings-help">Leave empty for the default room limit.</p><button id="saveroom" class="settings-primary">Save room details</button></section>
-  <section class="settings-card"><h3>💬 Chat settings</h3><label class="settings-switch"><span>Mute chat for members</span><input id="chatmute" type="checkbox"><span class="switch-track" aria-hidden="true"></span></label><p class="settings-help">Members can still watch together while the room chat is muted.</p><div class="settings-chat-actions"><button class="settings-danger" id="clearchat">Clear all chat</button></div></section>
-  <section class="settings-card"><h3>👥 Members &amp; host</h3><div class="remote-duration"><label for="passmin">Pass remote duration</label><select id="passmin" aria-label="Minutes"><option value="5">5 min</option><option value="10" selected>10 min</option><option value="20">20 min</option><option value="30">30 min</option></select></div><div id="membertools" class="member-list"></div></section>
+<div class="settings-column"><section class="settings-card"><h3>Buffering</h3><div class="segments" role="group" aria-label="Buffer policy"><button type="button" data-buffer-mode="smart">Smart</button><button type="button" data-buffer-mode="together">Together</button><button type="button" data-buffer-mode="uninterrupted">Uninterrupted</button></div><p class="hint buffer-hint"><span data-for="smart">Smart waits up to 5 seconds. Drive stalls only affect your device.</span><span data-for="together">Together waits for everyone. Drive stalls only affect your device.</span><span data-for="uninterrupted">Uninterrupted keeps playing.</span></p></section>
+<section class="settings-card"><h3>🎮 Playback controls</h3><div class="segments" role="group" aria-label="Control mode"><button data-mode="everyone">Everyone</button><button data-mode="host">Host only</button><button data-mode="ask">Ask host</button></div><p class="hint">Choose who can play, pause and seek for everyone.</p></section>
+<section class="settings-card"><h3>🎨 Room appearance</h3><div class="vibe-grid" role="group" aria-label="Room vibe"><button data-vibe="cinema" style="--tone:#ff461c"><span class="vibe-dot"></span>Cinema</button><button data-vibe="cozy" style="--tone:#e8a54d"><span class="vibe-dot"></span>Cozy</button><button data-vibe="date" style="--tone:#ed68ae"><span class="vibe-dot"></span>Date night</button><button data-vibe="party" style="--tone:#bb56ed"><span class="vibe-dot"></span>Party</button></div></section>
+<section class="settings-card"><h3>📅 Movie night</h3><input id="schedtitle" type="text" maxlength="60" placeholder="Title, e.g. Saturday movie night" aria-label="Movie night title"><input id="schedat" type="datetime-local" aria-label="Start time"><p id="schedstatus" class="hint schedule-status hidden" role="status"></p><div class="panel-row"><button id="saveschedule" class="settings-primary">Schedule movie night</button><button id="clearschedule" class="ghost hidden">Clear schedule</button></div><p class="hint">Friends can join early and chat in the lobby before the movie starts.</p></section></div>
+<div class="settings-column"><section class="settings-card"><h3>🔐 Privacy &amp; access</h3><label class="settings-switch"><span>Lock room</span><input id="roomlock" type="checkbox"><span class="switch-track" aria-hidden="true"></span></label><div id="lockfields" class="hidden"><input id="lockpassword" type="text" maxlength="64" placeholder="Password for new members" aria-label="Room password"><p class="hint">Enter a password to save a locked room.</p></div><button id="savelock" class="settings-primary">Save access</button></section>
+<section class="settings-card"><h3>🏠 Room details</h3><label class="settings-field" for="roomname">Room name</label><input id="roomname" type="text" maxlength="40" placeholder="Give this room a name (optional)" aria-label="Room name"><label class="settings-field" for="maxmembers">Member limit</label><input id="maxmembers" type="text" inputmode="numeric" maxlength="2" placeholder="No limit" aria-label="Maximum members"><p class="settings-help">Leave empty for the default room limit.</p><button id="saveroom" class="settings-primary">Save room details</button></section>
+<section class="settings-card"><h3>💬 Chat settings</h3><label class="settings-switch"><span>Mute chat for members</span><input id="chatmute" type="checkbox"><span class="switch-track" aria-hidden="true"></span></label><p class="settings-help">Members can still watch together while the room chat is muted.</p><div class="settings-chat-actions"><button class="settings-danger" id="clearchat">Clear all chat</button></div></section>
+<section class="settings-card"><h3>👥 Members &amp; host</h3><div class="remote-duration"><label for="passmin">Pass remote duration</label><select id="passmin" aria-label="Minutes"><option value="5">5 min</option><option value="10" selected>10 min</option><option value="20">20 min</option><option value="30">30 min</option></select></div><div id="membertools" class="member-list"></div></section></div>
  </div>
  </div></div>
 <div id="queuemodal" class="overlay hidden" role="dialog" aria-modal="true" aria-label="Video queue"><div class="panel glass">
@@ -532,7 +533,7 @@ aside{border-radius:26px;display:flex;flex-direction:column;min-height:0;overflo
  <h3>Queue</h3><div id="qlist"></div>
 </div></div>
 <div id="readymodal" class="overlay hidden" role="dialog" aria-modal="true" aria-label="Ready check"><div class="panel glass"><h2>Ready to watch?</h2><p class="hint" id="readystatus">Waiting for everyone…</p><div class="panel-row"><button id="imready">Ready</button><button id="begincount" class="hidden">Start anyway</button></div></div></div>
-<div id="menumodal" class="overlay hidden" role="dialog" aria-modal="true" aria-label="Menu"><div class="panel glass"><div class="panel-row"><h2>Menu</h2><button class="ghost" id="closemenu">Close</button></div><div class="menugrid" id="menuitems"></div></div></div>
+<div id="menumodal" class="overlay hidden" role="dialog" aria-modal="true" aria-label="Menu"><div class="panel glass"><div class="panel-row"><h2>Menu</h2><button class="ghost" id="closemenu" aria-label="Close menu">×</button></div><div class="menugrid" id="menuitems"></div></div></div>
 <div id="notemodal" class="overlay hidden" role="dialog" aria-modal="true" aria-label="Timestamp notes"><div class="panel glass">
  <div class="panel-row"><h2>Notes</h2><button class="ghost" id="closenote">Close</button></div>
  <p class="hint" id="noteat"></p><input id="notein" type="text" maxlength="140" placeholder="e.g. Watch this part closely" autocomplete="off"><div class="panel-row"><button id="noteadd">Pin note here</button></div>
@@ -1179,7 +1180,8 @@ function updatePermissions() {
   $('readylaunch').classList.toggle('hidden', !isHost());
   updateSubtitles();
   const me = roomInfo.users.find((u) => u.id === clientId);
-  $('brbbtn').textContent = me && me.brb ? "I'm back" : 'BRB';
+  const brbLabel = $('brbbtn').querySelector('.brb-label') || $('brbbtn');
+  brbLabel.textContent = me && me.brb ? "I'm back" : 'BRB';
 }
 function renderUsers() {
   const avatars = $('watching-avatars');
@@ -1193,7 +1195,7 @@ function renderUsers() {
   const el = $('users'); el.textContent = '';
   const b = document.createElement('b'); b.textContent = roomInfo.users.length + ' watching'; el.append(b);
   roomInfo.users.forEach((m) => {
-    const wrap = document.createElement('span'); wrap.append(document.createTextNode(' · ' + m.name));
+    const wrap = document.createElement('span'); wrap.className = "room-member"; const initial = document.createElement("i"); initial.className = "member-initial"; initial.textContent = Array.from(m.name || "?")[0].toUpperCase(); wrap.append(initial, document.createTextNode(m.name));
     if (m.host || m.remote) { const pill = document.createElement('span'); pill.className = 'pill'; pill.textContent = m.host ? 'Host' : 'Remote'; wrap.append(pill); }
     el.append(wrap);
   });
@@ -1653,7 +1655,8 @@ function setTyping(tid, name) {
 }
 function renderTyping() {
   const n = [...typers.values()].map((x) => x.name);
-  $('typing').textContent = !n.length ? '' : n.length === 1 ? `${n[0]} is typing…` : n.length === 2 ? `${n[0]} and ${n[1]} are typing…` : 'Several people are typing…';
+  $('typing').textContent = !n.length ? '' : n.length === 1 ? `${n[0]} is typing` : n.length === 2 ? `${n[0]} and ${n[1]} are typing` : 'Several people are typing';
+  if (n.length) { const dots = document.createElement('span'); dots.className = 'typing-dots'; dots.setAttribute('aria-hidden', 'true'); dots.append(document.createElement('i'), document.createElement('i'), document.createElement('i')); $('typing').append(dots); }
 }
 socket.on('typing', (d) => { if (d && typeof d.tid === 'string') setTyping(d.tid, d.on ? String(d.name || 'Someone').slice(0, 20) : null); });
 
@@ -1667,6 +1670,7 @@ function setChatCollapsed(collapsed) {
   $('chat-toggle').setAttribute('aria-label', $('chat-toggle').title);
   asideVisible = !collapsed && $('chat-sidebar').getBoundingClientRect().top < window.innerHeight;
   if (asideVisible) clearUnread(); else paintUnread();
+  if (!collapsed) companion.clearPreviews?.();
 }
 $('chat-toggle').onclick = () => setChatCollapsed(!$('room').classList.contains('chat-collapsed'));
 $('empty-add').onclick = () => { if (!canControl()) return toast('Only the host or remote holder can add a video.'); $('url').focus(); $('url').scrollIntoView({block:'nearest'}); };
@@ -1975,6 +1979,7 @@ try {
   getPlayer: () => cur,
   getRoom: () => joined ? code : '',
   toast, openChat: openIncomingChat,
+  isChatVisible: () => !$('room').classList.contains('chat-collapsed') && !fauxFs && !fsEl(),
   overlay: $('movie-chat-alerts'), autoToggle: $('auto-mini-player'),
   notifyButton: $('enable-chat-alerts')
   });
@@ -1989,5 +1994,6 @@ socket.on('join-error', () => companion.reset());
 <script src="/mobile-cinema.js" defer></script>
 <script src="/desktop-clean.js" defer></script>
 <script src="/invite-card.js" defer></script>
+<script src="/room-refresh.js" defer></script>
 </body>
 </html>

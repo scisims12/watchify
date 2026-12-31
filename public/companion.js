@@ -2,7 +2,7 @@
 (function (root) {
   'use strict';
   function create(options) {
-    const { getPlayer, getRoom, toast, openChat, overlay, autoToggle, notifyButton } = options;
+    const { getPlayer, getRoom, toast, openChat, overlay, autoToggle, notifyButton, isChatVisible = () => false } = options;
     let autoPip = read('wp-auto-pip', '1') !== '0';
     let notifications = read('wp-chat-alerts', '0') === '1';
     let video = null, cleanupVideo = () => {}, registrationPromise, desktopNotice;
@@ -111,7 +111,8 @@
     const away = () => document.hidden || !document.hasFocus() || isPip(getPlayer()?.el);
     async function alertMessage(message) {
       if (!getRoom() || message.system || message.mine || !message.msg) return;
-      preview(message);
+      // The chat panel already shows the message, so preview only while it is hidden.
+      if (!isChatVisible()) preview(message);
       if (!away() || !notifications || !notificationSupport() || Notification.permission !== 'granted') return;
       const room = getRoom(), epoch = alertEpoch;
       const title = String(message.name || 'Friend').slice(0, 20) + ' · Watchify';
@@ -135,12 +136,13 @@
     root.addEventListener('focus', focusChanged);
     document.addEventListener('visibilitychange', focusChanged);
     navigator.serviceWorker?.addEventListener('message', e => { if (e.data?.type === 'watchify-open-chat' && e.data.room === getRoom()) openChat(); });
+    function clearPreviews() { for (const card of [...cards.keys()]) removeCard(card); }
     function reset() {
-      closeNotifications(); for (const card of cards.keys()) removeCard(card);
+      closeNotifications(); clearPreviews();
       setPlayer(null);
     }
     paintNotifications();
-    return { setPlayer, miniPlayer, alertMessage, reset, canPip, dispose() { disposed = true; reset(); } };
+    return { setPlayer, miniPlayer, alertMessage, clearPreviews, reset, canPip, dispose() { disposed = true; reset(); } };
   }
   root.WatchifyCompanion = { create };
 })(typeof window === 'undefined' ? globalThis : window);
