@@ -23,7 +23,7 @@ test('mobile hides crowded controls without removing media button IDs',()=>{
 test('mobile transfers original video and tool controls, without duplicating players',()=>{
  const js=read('public/mobile-cinema.js');
  assert.match(js,/sources\.append\(source,sourceHint\)/);
- assert.match(js,/options\.append\(tools\)/);
+ assert.match(js,/extras\.append\(menuQueue,menu,tools,/);
  assert.match(js,/sourceAnchor\.after\(source\)/);
  assert.match(js,/toolsAnchor\.after\(tools\)/);
  assert.match(js,/window\.setChatCollapsed\?\.\(true\)/);
@@ -46,4 +46,42 @@ test('mobile layout reuses live room state, keeps the player mounted and restore
  assert.match(js,/bar\.prepend\(get\('reactbar'\)\)/);
  assert.match(js,/get\('chatform'\)\.before\(quick\)/);
  assert.doesNotMatch(js,/createElement\(['"](?:video|iframe)['"]|watchify\.example|5YLEVS|1 watching/);
+});
+
+test('phone menu keeps secondary controls in tools and restores the desktop menu',()=>{
+ const js=read('public/mobile-cinema.js');
+ assert.match(js,/trigger\.onclick = \(\) => openSheet\(phoneMenu\)/);
+ assert.match(js,/trigger\.onclick = desktopMenu/);
+ const phoneMenu=js.split('phoneMenu.append(')[1].split('people.append(')[0];
+ assert.deepEqual([...phoneMenu.matchAll(/option\('[^']+','([^']+)'/g)].map(m=>m[1]),
+   ['Room members','Player tools','Invite friends']);
+ assert.match(phoneMenu,/\bexit,/);
+ assert.match(js,/option\('exit','Leave room',showLeave\)/);
+ assert.match(js,/options\.append\(theatre,option\('mini','Mini-player'[\s\S]*?option\('upload','Choose a video'/);
+});
+
+test('room refresh leaves phone reactions beside the player on resize',()=>{
+ const js=read('public/room-refresh.js');
+ const layout=js.slice(js.indexOf('const layout='),js.indexOf("mq.addEventListener('change',layout)"));
+ const react={};
+ const mq={matches:true};
+ let parent,bar=null;
+ const run=vm.runInNewContext(layout+'\nlayout',{
+   mq,react,room:{querySelector:s=>s==='.phone-bar'?bar:null},
+   tools:{prepend:node=>{assert.equal(node,react);parent='tools'}},
+   anchor:{after:node=>{assert.equal(node,react);parent='chat'}}
+ });
+ run();
+ assert.equal(parent,'tools');
+ mq.matches=false;
+ parent=bar='phone';
+ run();
+ assert.equal(parent,'phone');
+ mq.matches=true;
+ run();
+ assert.equal(parent,'tools');
+ mq.matches=false;
+ bar=null;
+ run();
+ assert.equal(parent,'chat');
 });

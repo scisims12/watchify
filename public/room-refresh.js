@@ -19,7 +19,12 @@
  const msgs=$('msgs'); const updateQuiet=()=>quiet.hidden=!!msgs.querySelector('.m:not(.sys)'); new MutationObserver(updateQuiet).observe(msgs,{childList:true,subtree:true}); updateQuiet();
  const source=room.querySelector('main .src') || $('mobile-source-sheet')?.querySelector('.src'); const tools=room.querySelector('main .watch-options') || $('mobile-tools-sheet')?.querySelector('.watch-options');
  const mq=matchMedia('(min-width:861px)'); const react=$('reactbar'); const anchor=document.createComment('reactions original position'); react.before(anchor);
- const layout=()=>{if(mq.matches) tools.prepend(react); else anchor.after(react);}; mq.addEventListener('change',layout); layout();
+ // Mobile Cinema owns the reaction row on phones, including after a resize.
+ const layout=()=>{
+   if(mq.matches) tools.prepend(react);
+   else if(!room.querySelector('.phone-bar')) anchor.after(react);
+ };
+ mq.addEventListener('change',layout); layout();
  const paths={ 'empty-add':'M10 14a4 4 0 0 0 6 0l3-3a4 4 0 0 0-6-6l-1 1M14 10a4 4 0 0 0-6 0l-3 3a4 4 0 0 0 6 6l1-1','empty-upload':'M12 16V3m-5 5 5-5 5 5M4 17v4h16v-4','empty-drive':'M9 3h6l7 12-3 5H5l-3-5L9 3zm0 0 7 12M15 3 5 20M2 15h20', 'brbbtn':'M10 2v2M14 2v2M6 6h12v9a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V6zM18 7h2a2 2 0 0 1 0 4h-2','settings':'M3 7h11M18 7h3M15 4v6M3 17h3M10 17h11M9 14v6','readylaunch':'M10 2h4M12 6a8 8 0 1 0 0 16 8 8 0 0 0 0-16M12 10v4l2 2M18 5l2 2','resync':'M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8M21 3v5h-5M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16M8 16H3v5' };
  const svg=p=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${p}"/></svg>`;
  for(const [id,path] of Object.entries(paths)){const b=$(id); if(id.startsWith('empty-'))b.querySelector('span').innerHTML=svg(path);else { b.insertAdjacentHTML('afterbegin',svg(path)); if(id==='brbbtn'){const label=document.createElement('span'); label.className='brb-label'; for(const n of [...b.childNodes]) if(n.nodeType===3) label.append(n); b.append(label); } }}
