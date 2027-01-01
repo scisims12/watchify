@@ -104,6 +104,10 @@
       if (!autoPip) restoreInline();
       if (video && 'autoPictureInPicture' in video) video.autoPictureInPicture = autoPip;
     };
+    function hideAlertText() {
+      const phone = root.matchMedia?.('(max-width:860px)').matches;
+      return read('wp-hide-alert-text', phone ? '1' : '0') === '1';
+    }
     function notificationSupport() { return root.isSecureContext && 'Notification' in root; }
     function paintNotifications() {
       notifyButton.textContent = notifications && notificationSupport() && Notification.permission === 'granted' ? 'Chat alerts: On' : 'Enable chat alerts';
@@ -138,7 +142,7 @@
         const permission = await Notification.requestPermission();
         notifications = permission === 'granted'; save('wp-chat-alerts', notifications ? '1' : '0');
         paintNotifications();
-        if (notifications) { await worker(); toast('Chat alerts enabled while this party is open. Your device may show message previews.'); }
+        if (notifications) { await worker(); toast(hideAlertText() ? 'Chat alerts on · Text hidden' : 'Chat alerts enabled while this party is open. Your device may show message previews.'); }
         else toast('Notifications are blocked or dismissed. You can allow them in browser site settings.');
       } catch { toast('This browser cannot enable system alerts here. Fullscreen chat previews stay on.'); }
     };
@@ -162,7 +166,7 @@
       const room = getRoom(), epoch = alertEpoch;
       const title = String(message.name || 'Friend').slice(0, 20) + ' · Watchify';
       const data = { url: location.origin + location.pathname + '#' + room };
-      const opts = { body: read('wp-hide-alert-text', '0') === '1' ? 'New message in your watch party' : String(message.msg).slice(0, 500), tag: 'watchify-chat-' + room, data };
+      const opts = { body: hideAlertText() ? 'New message in your watch party' : String(message.msg).slice(0, 500), tag: 'watchify-chat-' + room, data };
       try {
         const reg = await worker();
         if (disposed || epoch !== alertEpoch || room !== getRoom() || !notifications || !away()) return;

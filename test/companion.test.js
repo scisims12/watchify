@@ -226,3 +226,28 @@ test('denied automatic PiP stays silent and the outer button remains usable', as
   assert.equal(h.pipCalls(),1);
   assert.equal(h.playCalls(),0);
 });
+
+test('mobile alerts hide message text by default and keep an explicit preview choice', async () => {
+  for (const [preference, expected] of [[undefined,'New message in your watch party'],['0','Hello'],['1','New message in your watch party']]) {
+    const h = harness({'wp-hide-alert-text':preference});
+    h.context.matchMedia = query => ({matches:query === '(max-width:860px)'});
+    h.context.document.hidden = true;
+    await h.api.alertMessage({name:'Guest',msg:'Hello'});
+    assert.equal(h.requests(),0);
+    assert.equal(h.notices.length,0);
+    await h.notifyButton.onclick();
+    await h.api.alertMessage({name:'Guest',msg:'Hello'});
+    assert.equal(h.notices[0].body,expected);
+    assert.equal(h.notifyButton.attributes['aria-pressed'],'true');
+    await h.notifyButton.onclick();
+    assert.equal(h.notifyButton.attributes['aria-pressed'],'false');
+  }
+});
+
+test('mobile alert privacy does not change the desktop default', async () => {
+  const h = harness({'wp-chat-alerts':'1'});
+  h.context.document.hidden = true;
+  h.context.matchMedia = () => ({matches:false});
+  await h.api.alertMessage({name:'Guest',msg:'Hello'});
+  assert.equal(h.notices[0].body,'Hello');
+});

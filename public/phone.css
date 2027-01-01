@@ -116,6 +116,16 @@ body {font-family:WatchifyPhone,Inter,system-ui,sans-serif}
 .phone-members .member-initial {background:var(--face,none) center/cover,#ffc18b;color:transparent;width:25px;height:25px}
 #room #chat-sidebar .phone-icon {width:38px;margin-right:-7px}
 #room #chat-sidebar .phone-icon svg {width:19px}
+#room #chat-sidebar .phone-alerts {margin:0 -8px 0 0;flex:none}
+#room #chat-sidebar .phone-alerts[aria-pressed=true] {color:#ff8258}
+#room #chat-sidebar .phone-alerts[aria-pressed=true] svg {fill:currentColor}
+#room #chat-sidebar #chat-privacy {display:none}
+@media(max-width:355px) {
+  #room #chat-sidebar .v2-chat-heading {gap:4px;font-size:16px}
+  #room #chat-sidebar .phone-members {gap:4px;font-size:11px}
+  #room #chat-sidebar .phone-alerts {margin:0}
+}
+
 #room #chat-sidebar .room-quiet {gap:0}
 #room #chat-sidebar .room-quiet p {font-size:13px;margin-bottom:4px}
 #room .room-copy-invite {font-size:14px;display:flex;align-items:center;color:#ff8258;background:none;border:none;margin:0;min-height:36px;gap:6px;padding:0 10px}
@@ -228,7 +238,7 @@ button.mobile-sheet-scrim.is-open:is(:hover,:active) {
   width:100%;min-height:49px;margin-top:8px;padding:8px 14px;border-radius:14px;
   font-size:15px;font-weight:630;letter-spacing:-.02em;text-align:left;color:#fafafb;background:#27282b;
 }
-.mobile-sheet .phone-option svg,.phone-extras #menuitems button svg {
+.mobile-sheet .phone-option svg,.phone-extras #menuitems button svg,.phone-features-icon svg {
   flex:none;width:21px;height:21px;fill:none;stroke:#ff7749;stroke-width:1.8;
   stroke-linecap:round;stroke-linejoin:round;
 }
@@ -243,9 +253,14 @@ button.mobile-sheet-scrim.is-open:is(:hover,:active) {
 .phone-extras summary {padding:12px 0;cursor:pointer;color:#ff926e;font-size:14px;font-weight:620}
 .phone-extras #menuitems {display:block}
 .phone-extras #leave-room,.phone-extras .room-theater,.phone-extras #open-mini-player {display:none}
-.phone-extras .watch-options {margin-top:14px}
-.phone-extras .watch-options-title {color:#c4c4cb}
-.phone-extras #chat-privacy {margin-top:8px;text-align:left;width:100%;padding:12px;font-size:14px}
+.phone-features-icon {display:flex}
+.phone-extras .watch-options {margin-top:8px}
+.phone-extras .watch-options>:is(.watch-options-title,label,.watch-help,#enable-chat-alerts) {display:none}
+.phone-extras .watch-options #features-toggle {
+  display:flex;align-items:center;justify-content:flex-start;gap:12px;
+  min-height:49px;padding:8px 14px;font-size:15px;font-weight:630;letter-spacing:-.02em;
+  border-radius:14px;background:#27282b;
+}
 .phone-people #users {padding:0;border:0;overflow:auto;max-height:55dvh}
 .phone-people #users>b {display:none}
 .phone-people .room-member {display:flex;align-items:center;gap:10px;margin-bottom:10px;font-size:14px;overflow-wrap:anywhere;color:white}

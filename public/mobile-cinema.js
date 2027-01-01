@@ -32,6 +32,8 @@
     invite: 'M15 20v-1a5 5 0 0 0-5-5H7a5 5 0 0 0-5 5v1M12.5 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0M19 7v7m-3.5-3.5h7',
     mini: 'M20 9V6q0-2-2-2H4Q2 4 2 6v11q0 2 2 2h5M6 8l4 4m-4 0h4V8M13 13h9v7h-9Z',
     tools: 'M3 7h5m4 0h9M3 17h10m4 0h4M12 7a2 2 0 1 1-4 0 2 2 0 0 1 4 0M17 17a2 2 0 1 1-4 0 2 2 0 0 1 4 0',
+    grid: 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z',
+    bell: 'M18 9a6 6 0 1 0-12 0c0 5-2 6-2 8h16c0-2-2-3-2-8M10 20a2.3 2.3 0 0 0 4 0',
     expand: 'M4 10V4h6m4 0h6v6M4 14v6h6m4 0h6v-6',
     shrink: 'M10 4v6H4m10-6v6h6M4 14h6v6m4 0v-6h6',
     copy: 'M10 8h9q2 0 2 2v9q0 2-2 2h-9q-2 0-2-2v-9q0-2 2-2ZM15 5q0-2-2-2H5Q3 3 3 5v8q0 2 2 2',
@@ -133,6 +135,18 @@
   const playerTools = iconButton('tools','Player tools',()=>openSheet(options));
   bar.append(mini,playerTools);
   const members = button('phone-members','',showMembers);
+  const featuresIcon = make('span','phone-features-icon');
+  featuresIcon.innerHTML = icon('grid');
+  // Keep a single permission handler and use its state for the chat bell.
+  const notificationControl = get('enable-chat-alerts');
+  const bell = iconButton('bell','Chat alerts',()=>notificationControl.click());
+  bell.classList.add('phone-alerts');
+  function paintBell() {
+    const on = notificationControl.getAttribute('aria-pressed') === 'true';
+    bell.setAttribute('aria-pressed',String(on));
+    bell.title = on ? 'Turn off chat alerts' : 'Enable chat alerts';
+  }
+  const bellObserver = new MutationObserver(paintBell);
   const expand = iconButton('expand','Expand chat',()=>setExpanded(!room.classList.contains('phone-chat')));
   // Keyboards can shrink just the visual viewport, leaving the room height intact.
   const composer = get('chatin');
@@ -271,17 +285,16 @@
     setExpanded(false);
 
     mobile = false;
-    for (const observer of [sourceObserver,memberObserver,theatreObserver,endObserver]) observer.disconnect();
+    for (const observer of [sourceObserver,memberObserver,theatreObserver,endObserver,bellObserver]) observer.disconnect();
     sourceAnchor.after(source);
     toolsAnchor.after(tools);
     star.before(mascot);
     get('roomtitle').after(get('roomcode'),get('sync-status'));
     get('typing').after(get('reactbar'));
-    chat.querySelector('.v2-chat-heading').append(get('chat-privacy'));
     trigger.onclick = desktopMenu;
     originalMenuParent.append(menu);
     chat.querySelector('.v2-chat-heading').before(users);
-    for (const el of [meta,bar,star,leave,invite,change,expand,members]) el.remove();
+    for (const el of [meta,bar,star,leave,invite,change,expand,members,bell,featuresIcon]) el.remove();
     room.classList.remove('mobile-cinema');
     input.placeholder = originalPlaceholder;
     window.setChatCollapsed?.(false);
@@ -304,12 +317,15 @@
     mascot.before(star);
     star.append(mascot);
     get('stage').after(change,bar);
-    chat.querySelector('.v2-chat-heading').append(members,expand);
+    paintBell();
+    bellObserver.observe(notificationControl,{attributes:true,attributeFilter:['aria-pressed']});
+    chat.querySelector('.v2-chat-heading').append(members,bell,expand);
     // Preserve the existing host/guest controls and handlers in the secondary group.
     trigger.onclick = () => openSheet(phoneMenu);
     people.querySelector('.mobile-sheet-head').after(users);
-    extras.append(menuQueue,menu,tools,get('chat-privacy'),menuEnd);
+    extras.append(menuQueue,menu,tools,menuEnd);
     extras.before(get('settings'));
+    get('features-toggle').prepend(featuresIcon);
     input.placeholder = 'Paste a video link';
     window.setChatCollapsed?.(false);
     paintEnd();
