@@ -102,7 +102,6 @@ body {font-family:WatchifyPhone,Inter,system-ui,sans-serif}
 #room #empty .src #url:focus {border-color:#ff734e}
 #room #empty #load {flex:none;width:auto;font-weight:700;font-size:15px;background:#e74414;color:white;border:0;border-radius:13px;padding:0 14px}
 #room #url::placeholder,#room #chatin::placeholder {font-size:14px;color:#a1a1aa}
-.phone-change {align-self:center;font-size:14px;background:#29282a;margin-top:10px;padding:10px 16px}
 #room #controlhint {margin:0;padding:5px;text-align:center}
 #room.mobile-cinema {--bar:clamp(56px,7.55dvh,70px)}
 .phone-bar {display:flex;align-items:center;justify-content:space-between;height:var(--bar);background:#0e0f11;flex:none}
@@ -419,3 +418,103 @@ button.mobile-sheet-scrim.is-open:is(:hover,:active) {
 #phoneSettings .phone-host-status:before {content:'';width:7px;height:7px;border-radius:50%;background:#75ddb2}
 #phoneSettings #phoneMemberList .member-actions {padding:0}
 body:has(#phoneSettings) #toast {bottom:max(85px,calc(env(safe-area-inset-bottom) + 76px))}
+
+/* Playback only. The source picker keeps the original room layout. */
+#room.phone-playback>header {
+  grid-template-columns:auto auto minmax(0,1fr) auto auto auto;
+  padding-inline:3%;gap:6px;
+}
+#room.phone-playback>header .room-logo {width:clamp(23px,6.8vw,30px);margin-right:0}
+#room.phone-playback>header #roomtitle {padding:0;font-size:clamp(17px,5vw,22px)}
+#room.phone-playback>header .phone-icon {grid-column:6}
+#room.phone-playback>header .phone-invite,#room.phone-playback.chat-collapsed>header #chat-toggle {
+  grid-column:5;justify-content:center;width:38px;height:38px;font-size:0;gap:0;padding:0;
+}
+#room.phone-playback>header .phone-meta {
+  grid-area:1/4;gap:4px;padding:0 6px;height:36px;border-radius:11px;background:#222327;
+}
+#room.phone-playback .phone-code {gap:4px}
+#room.phone-playback .phone-code-label {display:none}
+#room.phone-playback .phone-code svg {width:14px;height:14px;color:#acadb6;margin:0}
+#room.phone-playback .phone-meta #roomcode {padding:0;min-height:36px;color:#fafafb;font:650 11px ui-monospace,monospace}
+#room.phone-playback .phone-meta #sync-status {
+  order:-1;display:block;width:6px;height:6px;border-radius:50%;overflow:hidden;font-size:0;background:#ff8752;
+}
+#room.phone-playback .phone-meta.connected #sync-status {background:#73dca4}
+@media(max-width:359px){
+  #room.phone-playback .phone-code svg {display:none}
+  #room.phone-playback>header {gap:4px}
+}
+@media(max-width:339px){
+  #room.phone-playback>header {padding-inline:2.5%}
+}
+@media(min-width:410px) {
+  #room.phone-playback>header {gap:10px;padding-inline:4%}
+  #room.phone-playback .phone-meta #roomcode {font-size:12px}
+}
+#room.phone-playback>main {margin:0}
+#room.phone-playback #stage {border-radius:0;box-shadow:none!important}
+#room.phone-playback.chat-collapsed>main {margin-block:auto}
+.phone-now:not([hidden]) {display:flex;align-items:center;gap:10px;flex:none;padding:8px 3% 4px 4%}
+#room .phone-now #vtitle {
+  position:static;display:block;max-width:none;min-width:0;padding:0;background:none;
+  backdrop-filter:none;-webkit-backdrop-filter:none;border-radius:0;color:#fafafb;
+  font-size:17px;font-weight:680;letter-spacing:-.035em;
+}
+.phone-now #vtitle:empty::before {content:'Now playing'}
+#room .phone-now .phone-icon {margin-left:auto;flex:none;width:38px;min-height:38px;height:38px}
+.phone-now svg {stroke-width:3.4}
+#room.phone-playback .phone-bar {padding:0 3%;height:52px;margin-bottom:5px}
+#room.phone-playback .phone-bar #reactbar .rb {flex:1;text-align:center;font-size:clamp(19px,5.65vw,25px)}
+#room.phone-playback:not(.phone-chat) #chat-sidebar #msgs {padding-block:16px;gap:12px}
+#room.phone-playback:not(.phone-chat) #msgs .m:not(.mine,.sys) {background:#26272b;border-radius:4px 16px 16px 16px;margin-left:40px}
+#room.phone-playback:not(.phone-chat) #msgs .m:not(.mine,.sys)>b {color:#89daca}
+#room.phone-playback:not(.phone-chat) #msgs .m:not(.mine,.sys):nth-child(even of .m:not(.mine,.sys))>b {color:#d0b5ff}
+@media(max-height:699px) {
+  #room.phone-playback .phone-bar {height:44px}
+  .phone-now:not([hidden]) {padding-block:2px}
+  #room.phone-playback:not(.phone-chat) #chat-sidebar {min-height:208px;flex-basis:208px}
+}
+
+/* Keep the native room seek bar alive as a slim progress line while idle.
+   Fullscreen keeps its own complete control strip. */
+#room.phone-playback #stage:not(:fullscreen,.watchify-faux-fullscreen) #ui {
+  #bigplay,#bback,#bfwd,#bpip,#vol,#bmore,#moretools {display:none}
+  #ctrl {
+    inset:0;margin:0;padding:0;transform:none;opacity:1;pointer-events:none;
+    background:linear-gradient(transparent 45%,#0008);
+    border:none;box-shadow:none;border-radius:0;backdrop-filter:none;-webkit-backdrop-filter:none;
+  }
+  #ctrl .row {position:static;display:flex;align-items:center;gap:0;margin:0;padding:0}
+  #ctrl .ib {position:absolute;bottom:8px;width:42px;height:42px;border-radius:50%}
+  #ctrl .ib svg {width:20px;height:20px}
+  #ctrl #bplay {
+    left:50%;top:50%;width:52px;height:52px;margin:-26px;
+    background:#0d0d1190;backdrop-filter:blur(6px);border:1px solid #fff3;
+  }
+  #ctrl #bmute {right:48px}
+  #ctrl #bfs {right:6px}
+  #vtime {position:absolute;bottom:21px;left:14px;padding:0;font-size:12px;font-weight:600}
+  #seek {position:absolute;bottom:0;left:0;width:100%;height:22px}
+  #seek::before,#seek .buf,#seek .fill {height:3px;top:10px;border-radius:0}
+  #seek::before {background:#fff3}
+  #seek .knob {top:11px;width:11px;height:11px;margin:-5.5px}
+  #seek .buf {background:#ffffff18}
+  #seek:not(.drag) .tip {display:none}
+  &:not(.idle) #ctrl :is(.ib,#seek) {pointer-events:auto}
+  &.idle #ctrl {background:none}
+  &.idle #ctrl .row,&.idle #seek>:not(.fill) {display:none}
+  &.idle #seek {height:3px}
+  &.idle #seek::before,&.idle #seek .fill {top:0}
+  &.buffering.playing #ctrl #bplay {visibility:hidden}
+}
+.phone-extras #moretools {
+  display:grid;grid-template-columns:1fr 1fr;gap:8px;position:static;
+  background:none;border:none;box-shadow:none;max-height:none!important;
+  width:100%;padding:0;margin:0 0 8px;
+}
+.phone-extras #moretools .ib {width:100%;min-height:42px;background:#27282b;border-radius:12px}
+.phone-extras #moretools .ib.active {color:#ff946e}
+.phone-extras #moretools #bcc {display:flex;align-items:center;justify-content:center;gap:6px}
+.phone-extras #moretools #bcc::after {content:'CC'}
+.phone-extras #moretools .audio-language {grid-column:1/-1}

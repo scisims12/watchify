@@ -88,3 +88,32 @@ test('room refresh leaves phone reactions beside the player on resize',()=>{
  run();
  assert.equal(parent,'chat');
 });
+
+test('phone taps reveal and dismiss controls without pausing the room',()=>{
+ const html=read('public/index.html');
+ const shield={}, classes=new Set(['playing','idle']);
+ let toggles=0;
+ const script=html.slice(html.indexOf('function inlinePhonePlayer()'),html.indexOf("['mousemove', 'touchstart'"))+
+   html.slice(html.indexOf('let clickT = null;'),html.indexOf("$('bigplay').onclick = toggle"));
+ const context={
+   $:id=>id==='shield'?shield:{classList:{contains:()=>true}},
+   ui:{classList:{contains:name=>classes.has(name),add:name=>classes.add(name)}},
+   wake:()=>classes.delete('idle'),fsEl:()=>null,fauxFs:false,
+   setTimeout:fn=>{fn();return 1},toggle:()=>toggles++
+ };
+ shield.addEventListener=(type,fn)=>{if(type==='pointerdown')shield.down=fn};
+ vm.runInNewContext(script,context);
+ const tap=()=>{shield.down({pointerType:'touch'});shield.onclick()};
+ tap();
+ assert.equal(classes.has('idle'),false);
+ tap();
+ assert.equal(classes.has('idle'),true);
+ tap();
+ classes.delete('playing');
+ tap();
+ assert.equal(classes.has('idle'),false);
+ assert.equal(toggles,0);
+ context.$=id=>id==='shield'?shield:{classList:{contains:()=>false}};
+ tap();
+ assert.equal(toggles,1);
+});

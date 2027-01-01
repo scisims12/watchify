@@ -1353,7 +1353,11 @@ function setupUI(v) {
 $('baudio').onclick = () => { if (cur?.audioFix) cur.audioFix(!$('baudio').classList.contains('active')); };
 function wake() {
   ui.classList.remove('idle'); clearTimeout(idleT);
-  idleT = setTimeout(() => { if (cur && cur.playing() && !dragging && !ctrlEl.matches(':hover') && !ctrlEl.classList.contains('more-open')) ui.classList.add('idle'); }, 2800);
+  const phone = $('room').classList.contains('mobile-cinema');
+  idleT = setTimeout(() => {
+    if (cur && cur.playing() && !dragging && (phone || !ctrlEl.matches(':hover')) && !ctrlEl.classList.contains('more-open'))
+      ui.classList.add('idle');
+  }, phone ? 2400 : 2800);
 }
 function closePlayerMore() { ctrlEl.classList.remove('more-open'); $('bmore').setAttribute('aria-expanded', 'false'); }
 $('bmore').onclick = () => {
@@ -1371,7 +1375,14 @@ $('bmore').onclick = () => {
 $('moretools').addEventListener('click', (e) => { if (e.target.closest('button')) { closePlayerMore(); wake(); } });
 document.addEventListener('pointerdown', (e) => { if (!ctrlEl.contains(e.target)) closePlayerMore(); });
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closePlayerMore(); });
-['mousemove', 'touchstart', 'keydown'].forEach((ev) => stage.addEventListener(ev, wake, { passive: true }));
+function inlinePhonePlayer() {
+  return $('room').classList.contains('phone-playback') && !fsEl() && !fauxFs;
+}
+['mousemove', 'touchstart', 'keydown'].forEach(ev => stage.addEventListener(ev, e => {
+  // A tap on a hidden control must reveal it before a second tap can activate it.
+  if (inlinePhonePlayer() && e.target === $('shield') && ev !== 'keydown') return;
+  wake();
+}, { passive: true }));
 
 function toggle() {
   if (!cur || !custom) return;
@@ -1429,8 +1440,18 @@ document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && fauxFs) 
 
 let clickT = null;
 let wasIdle = false;
-$('shield').addEventListener('pointerdown', (e) => { wasIdle = e.pointerType === 'touch' && ui.classList.contains('idle'); }, true);
-$('shield').onclick = () => { if (wasIdle) { wasIdle = false; return; } if (clickT) { clearTimeout(clickT); clickT = null; goFs(); } else clickT = setTimeout(() => { clickT = null; toggle(); }, 230); };
+$('shield').addEventListener('pointerdown', (e) => { wasIdle = (e.pointerType === 'touch' || $('room').classList.contains('phone-playback')) && ui.classList.contains('idle'); }, true);
+$('shield').onclick = () => {
+  if (inlinePhonePlayer()) {
+    if (wasIdle || !ui.classList.contains('playing')) wake();
+    else ui.classList.add('idle');
+    wasIdle = false;
+    return;
+  }
+  if (wasIdle) { wasIdle = false; return; }
+  if (clickT) { clearTimeout(clickT); clickT = null; goFs(); }
+  else clickT = setTimeout(() => { clickT = null; toggle(); }, 230);
+};
 $('bigplay').onclick = toggle; $('bplay').onclick = toggle; $('bfs').onclick = goFs;
 $('bback').onclick = () => userSeek(cur.time() - 10);
 $('bfwd').onclick = () => userSeek(cur.time() + 10);
@@ -1473,7 +1494,12 @@ seekEl.addEventListener('pointermove', (e) => {
   const f = frac(e); $('stip').style.left = f * 100 + '%'; $('stip').textContent = fmt(f * (cur ? cur.dur() : 0));
   if (dragging) preview(e);
 });
-seekEl.addEventListener('pointerup', (e) => { if (!dragging) return; dragging = false; seekEl.classList.remove('drag'); userSeek(frac(e) * (cur.dur() || 0)); });
+seekEl.addEventListener('pointerup', (e) => {
+  if (!dragging) return;
+  dragging = false; seekEl.classList.remove('drag');
+  userSeek(frac(e) * (cur.dur() || 0));
+  if (inlinePhonePlayer()) wake();
+});
 
 document.addEventListener('keydown', (e) => {
   if (!cur || !custom || /^(INPUT|TEXTAREA|BUTTON)$/.test(e.target.tagName) || e.metaKey || e.ctrlKey) return;
