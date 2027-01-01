@@ -1,0 +1,13 @@
+/* Warm theme: popups, sheets and toast */
+body :is(.overlay .panel,#menumodal .panel,#feature-panel,#mobile-tools-sheet,.mobile-sheet){--dim:#6b5d52;--line:#e3d9d1;--glass2:#f6efe9;--accent:#c2410c;background:#faf8f6!important;color:#241a14!important;border:1px solid #e3d9d1!important;border-radius:22px;box-shadow:0 20px 60px #0006;color-scheme:light}
+body :is(.overlay .panel,#feature-panel,#mobile-tools-sheet,.mobile-sheet) :is(h2,h3,h4,p,label,span,small,b,strong,li,summary,div){color:inherit}
+body :is(.overlay .panel,#feature-panel,#mobile-tools-sheet,.mobile-sheet) :is(.settings-head,.mobile-sheet-head,.feature-panel-head){background:#faf8f6!important;border-color:#e3d9d1!important}
+body :is(.overlay .panel,#feature-panel,#mobile-tools-sheet,.mobile-sheet) :is(section,.settings-card){background:#fff!important;border-color:#eee4dc!important;border-radius:16px}
+body :is(.overlay .panel,#feature-panel,#mobile-tools-sheet,.mobile-sheet) :is(button,select,textarea,input:not([type=checkbox]):not([type=radio]):not([type=range])){background:#fff!important;color:#241a14!important;border:1px solid #d9cdc3!important;border-radius:12px;min-height:44px}
+body :is(.overlay .panel,#feature-panel,#mobile-tools-sheet,.mobile-sheet) :is(button.active,button.on,button.selected,button.primary,button[aria-pressed=true],#save-settings-all){background:#c2410c!important;color:#fff!important;border-color:#c2410c!important}
+body :is(.overlay .panel,#feature-panel,.mobile-sheet) button :is(span,small,b,strong){color:inherit}
+body :is(.overlay .panel,#feature-panel,.mobile-sheet) ::placeholder{color:#7a6c61}
+body #toast{background:#241a14!important;color:#fff!important;border-radius:14px}
+@media(max-width:860px){body .overlay:not(#menumodal):not(.hidden){align-items:flex-end;padding:0}body .overlay:not(#menumodal) .panel{width:100%;max-width:100%;max-height:88dvh;overflow:auto;border-radius:24px 24px 0 0;padding-bottom:max(18px,env(safe-area-inset-bottom))}}
+body .overlay .panel :is(h2,h3,h4){color:#241a14!important}
+body .overlay .panel :is(.segments,.vibe-grid){background:#f1e9e2!important;border-color:#e3d9d1!important}

@@ -14,6 +14,7 @@ const { Readable } = require('stream');
 const { Server } = require('socket.io');
 
 const app = express();
+app.use('/.well-known', express.static(require('path').join(__dirname, 'public', '.well-known')));
 const server = http.createServer(app);
 // Node's default 5-minute requestTimeout kills big uploads, and a 5s keep-alive makes Cloudflare/Render reset range requests.
 server.requestTimeout = 0; server.headersTimeout = 66000; server.keepAliveTimeout = 65000;
