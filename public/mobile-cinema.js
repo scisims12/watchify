@@ -5,6 +5,8 @@
   const room = get('room'), main = room.querySelector('main');
   const header = room.querySelector('header'), menu = get('menuitems');
   const source = main.querySelector('.src'), tools = main.querySelector('.watch-options');
+  const features = get('feature-panel'), featureAnchor = document.createComment('features');
+  features.before(featureAnchor);
   const sourceAnchor = document.createComment('source'), toolsAnchor = document.createComment('tools');
   source.before(sourceAnchor);
   tools.before(toolsAnchor);
@@ -78,9 +80,14 @@
   function closeLayers() {
     if (!active) return;
     if (extras.contains(get('moretools'))) get('bmore').before(get('moretools'));
+    if (active === features) {
+      features.classList.add('hidden');
+      get('features-toggle').setAttribute('aria-expanded','false');
+    }
     active.classList.remove('is-open');
     active.setAttribute('aria-hidden','true');
     scrim.classList.remove('is-open');
+    room.classList.remove('phone-tools-open');
     room.inert = false;
     trigger.removeAttribute('aria-expanded');
     active = null;
@@ -95,6 +102,7 @@
       active.setAttribute('aria-hidden','true');
     }
     active = panel;
+    room.classList.toggle('phone-tools-open',panel === options || panel === features);
     trigger.setAttribute('aria-expanded',String(panel === phoneMenu));
     if (panel === options) {
       extras.open = false;
@@ -120,14 +128,18 @@
   get('load').addEventListener('click',()=>{
     if (mobile && active === sources && get('url').value.trim()) closeLayers();
   },true);
-  for (const id of ['pick','drivepick','queuebtn','features-toggle']) {
+  for (const id of ['pick','drivepick','queuebtn']) {
     get(id).addEventListener('click', () => {
-      if (!mobile) return;
-      closeLayers();
-      if (id === 'features-toggle' && !get('feature-panel').classList.contains('hidden'))
-        get('feature-panel').scrollIntoView({block:'start'});
+      if (mobile) closeLayers();
     });
   }
+  // feature-suite toggles the original controls first. Keep them out of the room flow.
+  get('features-toggle').addEventListener('click', () => {
+    if (mobile && !features.classList.contains('hidden')) openSheet(features);
+  });
+  get('features-close').addEventListener('click', () => {
+    if (active === features) closeLayers();
+  });
   const meta = make('div','phone-meta'), bar = make('div','phone-bar');
   const label = make('span','phone-code-label','Room');
   const codeGroup = make('div','phone-code');
@@ -330,6 +342,9 @@
     for (const observer of [statusObserver,sourceObserver,memberObserver,theatreObserver,endObserver,bellObserver]) observer.disconnect();
     sourceAnchor.after(source);
     toolsAnchor.after(tools);
+    featureAnchor.after(features);
+    features.classList.remove('mobile-sheet');
+    for (const attr of ['role','aria-modal','aria-hidden']) features.removeAttribute(attr);
     star.before(mascot);
     get('shield').after(title);
     get('roomtitle').after(get('roomcode'),get('sync-status'));
@@ -352,6 +367,12 @@
     room.classList.add('mobile-cinema');
     get('menumodal').classList.add('hidden');
     sources.append(source,sourceHint);
+    if (!features.classList.contains('hidden')) get('features-close').click();
+    features.classList.add('mobile-sheet');
+    features.setAttribute('role','dialog');
+    features.setAttribute('aria-modal','true');
+    features.setAttribute('aria-hidden','true');
+    document.body.append(features);
 
     header.append(invite,leave);
     label.after(get('roomcode'));

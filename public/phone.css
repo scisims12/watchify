@@ -51,6 +51,7 @@ body {font-family:WatchifyPhone,Inter,system-ui,sans-serif}
 }
 
 /* Room header, connection details and player. */
+body {--phone-header-height:clamp(58px,7.9dvh,72px)}
 #room.mobile-cinema {
   --edge:clamp(10px,3.3vw,16px);--pad:clamp(11px,3.6vw,18px);
   height:100dvh;min-height:0;background:#0e0f11;gap:0;overflow:auto;
@@ -59,7 +60,7 @@ body {font-family:WatchifyPhone,Inter,system-ui,sans-serif}
 }
 #room.mobile-cinema>header {
   flex:none;grid-template-columns:auto auto minmax(0,1fr) auto auto;grid-template-rows:1fr;
-  width:100%;padding:0 4%;height:clamp(58px,7.9dvh,72px);min-height:0;
+  width:100%;padding:0 4%;height:var(--phone-header-height);min-height:0;
   background:#0e0f11;gap:10px;border:0;border-bottom:1px solid #ffffff0d;border-radius:0;
 }
 #room.mobile-cinema>header #menubtn {grid-area:1/1;display:grid;place-items:center;background:#232427;width:42px;height:42px;padding:0;border:0;border-radius:13px}
@@ -170,7 +171,7 @@ body {font-family:WatchifyPhone,Inter,system-ui,sans-serif}
 @media(max-height:630px){
   #room #chat-sidebar {min-height:152px;flex-basis:152px;padding-bottom:max(9px,env(safe-area-inset-bottom))}
   #room:not(.phone-chat) .room-quiet p {display:none}
-  #room.mobile-cinema>header {height:51px}
+  body {--phone-header-height:51px}
   #room #empty .room-source-cards :is(#empty-add,button) {height:58px}
   #room #empty .room-source-cards {margin-block:9px}
   .phone-meta {height:37px}
@@ -232,6 +233,38 @@ button.mobile-sheet-scrim.is-open:is(:hover,:active) {
   border-radius:13px;background:#232427;color:#fafafb;
 }
 .mobile-sheet-head .phone-icon svg {width:20px;height:20px}
+
+/* Only the open tools sheet scrolls. Keep the video clear above it. */
+#room.phone-tools-open {overflow:clip}
+#room.phone-playback.phone-tools-open>main {margin-block:0}
+#room.phone-playback.phone-tools-open #stage {max-height:42dvh}
+body {
+  --phone-player-bottom:calc(env(safe-area-inset-top) + var(--phone-header-height) + min(56.25vw,42dvh));
+}
+#room.phone-playback.phone-tools-open ~ button.mobile-sheet-scrim.is-open {
+  background:linear-gradient(transparent var(--phone-player-bottom),#030305aa var(--phone-player-bottom));
+  backdrop-filter:none;-webkit-backdrop-filter:none;touch-action:none;
+}
+#room.phone-playback.phone-tools-open ~ :is(#mobile-tools-sheet,#feature-panel) {
+  max-height:calc(100dvh - var(--phone-player-bottom));
+}
+:is(#mobile-tools-sheet,#feature-panel).mobile-sheet {
+  padding-top:0;scroll-padding-top:80px;max-height:85dvh;
+}
+:is(#mobile-tools-sheet,#feature-panel).mobile-sheet::before {display:none}
+:is(#mobile-tools-sheet,#feature-panel).mobile-sheet > :is(.mobile-sheet-head,.feature-panel-head) {
+  position:sticky;top:0;z-index:2;padding:22px 0 10px;margin:0 0 8px;
+  background:#1b1c1f;border-bottom:1px solid #ffffff12;
+}
+:is(#mobile-tools-sheet,#feature-panel).mobile-sheet > :is(.mobile-sheet-head,.feature-panel-head)::before {
+  content:"";position:absolute;top:10px;left:calc(50% - 20px);width:40px;height:4px;
+  background:#535457;border-radius:4px;
+}
+#feature-panel.mobile-sheet .feature-panel-head h2 {font-size:20px;letter-spacing:-.035em}
+#feature-panel.mobile-sheet #features-close {min-height:44px;padding-inline:15px;border-radius:13px}
+#feature-panel.mobile-sheet .feature-grid>section {background:#232427;border-color:#ffffff12}
+#feature-panel.mobile-sheet .feature-grid h3 {font-size:16px}
+#feature-panel.mobile-sheet .feature-actions button {min-height:40px}
 .mobile-sheet .phone-option,.phone-extras #menuitems button:not(.hidden,#leave-room),.mobile-sheet .phone-secondary {
   display:flex;align-items:center;justify-content:flex-start;gap:12px;
   width:100%;min-height:49px;margin-top:8px;padding:8px 14px;border-radius:14px;
