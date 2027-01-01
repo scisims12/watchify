@@ -274,3 +274,133 @@ button.mobile-sheet-scrim.is-open:is(:hover,:active) {
 #room:not(.phone-chat) #msgs .m.mine .v2-message {color:#fff3ef;white-space:pre-wrap}
 #room.phone-chat #msgs .m .chat-actions {max-width:min(258px,calc(100vw - 85px))}
 #room.phone-chat #msgs .m:not(.mine) .chat-actions {left:0;right:auto}
+
+/* Phone settings are mounted only while the host has the dialog open. */
+#mobile-tools-sheet>#settings:not(.hidden) {
+  display:flex;align-items:center;gap:12px;text-align:left;background:#27282b;
+  color:#fafafb;width:100%;min-height:49px;margin-top:8px;padding:8px 14px;
+  border-radius:14px;font-size:15px;font-weight:630;letter-spacing:-.02em;
+}
+#mobile-tools-sheet>#settings svg {width:21px;height:21px;color:#ff7749}
+#settingsmodal:has(#phoneSettings) {
+  display:flex;align-items:end;justify-content:center;container-type:size;
+  background:#030305a1;padding:0;backdrop-filter:blur(5px);-webkit-backdrop-filter:blur(5px);
+}
+#settingsmodal:has(#phoneSettings)>.settings-panel {display:none}
+#phoneSettings {
+  width:min(100%,560px);border-radius:25px 25px 0 0;border:1px solid #ffffff10;
+  line-height:normal;font:16px WatchifyPhone,Inter,system-ui,sans-serif;color:#fafafb;
+}
+#phoneSettings [hidden] {display:none!important}
+#phoneSettings:before {content:'';display:block;height:4px;width:40px;border-radius:4px;background:#535457;margin:0 auto 10px}
+#phoneSettings .head {display:flex;align-items:center;justify-content:space-between}
+#phoneSettings h2,#phoneSettings p {margin:0}
+#phoneSettings .setform {display:flex;flex-direction:column;flex:1;min-height:0}
+#phoneSettings :where(button,input):where(:not(.member-actions *)) {margin:0;border:0;padding:0;background:none;color:inherit;font:inherit;min-width:0}
+#phoneSettings :where(button):where(:not(.member-actions *)) {display:flex;justify-content:center;align-items:center;gap:7px;font-weight:630;letter-spacing:-.02em;border-radius:13px}
+#phoneSettings :is(button,input):focus-visible {outline:2px solid #ff683d;outline-offset:1px}
+#phoneSettings svg {display:block;flex:none;width:21px;height:21px;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;fill:none}
+#phoneSettings #phoneSettingsClose {min-height:42px;width:42px;height:42px;background:#232427}
+#phoneSettings #copyRoom {width:100%;justify-content:start;min-height:49px;padding:8px 14px;font-size:15px;margin-top:8px;background:#27282b}
+#phoneSettings #copyRoom svg {color:#ff7749}
+#settingsmodal #phoneSettings #membertools {display:grid;gap:8px;max-height:none;overflow:visible}
+#settingsmodal #phoneSettings #membertools>.member-card {padding:14px;border-radius:16px;background:#26272b;border-color:#ffffff10}
+#settingsmodal #phoneSettings #membertools .member-avatar {background:var(--face,none) center/cover,#ffc18b}
+#settingsmodal #phoneSettings #membertools [style*="--face"] .member-avatar {color:transparent}
+#settingsmodal #phoneSettings #membertools .member-name {font-size:15px;letter-spacing:-.02em}
+#settingsmodal #phoneSettings #membertools .member-manage[open] {width:auto;display:contents}
+#settingsmodal #phoneSettings #membertools .member-manage[open] summary {position:static}
+#settingsmodal #phoneSettings #membertools .member-actions {width:100%}
+#phoneSettings {--gut:clamp(16px,5.2cqw,26px);height:min(91%,805px);padding:10px 0 0;display:flex;flex-direction:column;overflow:hidden;background:#1b1c1f}
+#phoneSettings:before {flex:none;margin-bottom:9px}
+#phoneSettings .head {flex:none;margin:0 var(--gut) 7px}
+#phoneSettings .head h2 {font-size:23px;font-weight:755;letter-spacing:-.045em}
+#phoneSettings .settabs {display:flex;flex:none;justify-content:space-between;gap:4px;border-bottom:1px solid #343539;padding:0 var(--gut)}
+#phoneSettings .settabs button {position:relative;height:45px;font-size:clamp(13px,3.78cqw,16px);font-weight:600;border-radius:0;color:#a8a9b1;padding:0 1.1cqw}
+#phoneSettings .settabs [aria-selected=true] {color:#ff8157}
+#phoneSettings .settabs [aria-selected=true]:after {content:'';position:absolute;inset:auto 0 -1px;height:3px;background:#ff683d;border-radius:3px}
+#phoneSettings .setscroll {flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#45464a transparent;padding:0 var(--gut) 18px}
+#phoneSettings .sgroup {padding:clamp(16px,2.7cqh,27px) 0}
+#phoneSettings .sgroup+.sgroup {border-top:1px solid #343539}
+#phoneSettings h3,#phoneSettings .schedcard strong {display:flex;align-items:center;gap:9px;margin:0 0 14px;font-weight:700;font-size:17px;letter-spacing:-.036em}
+#phoneSettings h3 svg,#phoneSettings .schedcard strong svg {color:#ff784d;width:20px;height:20px;stroke-width:1.9}
+#phoneSettings .setseg {display:flex;gap:2px;background:#101113;padding:4px;border-radius:15px;border:1px solid #ffffff08}
+#phoneSettings .setseg button {flex:1;min-height:42px;padding:0 4px;font-size:clamp(12px,3.55cqw,14px);font-weight:600;letter-spacing:-.021em;white-space:nowrap;min-width:max-content;border-radius:11px;color:#cbccd1}
+#phoneSettings .setseg button[aria-pressed=true] {background:#da431a;color:#fff;box-shadow:0 2px 5px #0004,inset 0 1px 0 #ffffff20}
+#phoneSettings p {font-size:13px;line-height:1.48;color:#acadb5;margin:10px 0 0;letter-spacing:-.01em}
+#phoneSettings .schedcard {position:relative;isolation:isolate;overflow:hidden;padding:18px 16px;border:1px solid #643b2d;background:radial-gradient(ellipse at 85% 70%,#82391f,transparent 53%),linear-gradient(110deg,#30221f,#48281e);border-radius:19px;min-height:140px}
+#phoneSettings .schedcard strong {margin:0 0 5px;gap:7px}
+#phoneSettings .schedcard p {color:#e0c7bc;margin:0 0 15px;font-size:12.5px;max-width:62%;overflow-wrap:anywhere}
+#phoneSettings .schedcard button {background:#fff1e9;color:#301b14;padding:0 14px;min-height:40px;font-size:13px;border-radius:12px;gap:6px}
+#phoneSettings .schedcard button svg {width:16px;height:16px;stroke-width:2.3}
+#phoneSettings .schedcard img {position:absolute;width:44%;right:1.5%;bottom:9%;z-index:-1;filter:drop-shadow(0 6px 4px #14080346)}
+#phoneSettings .schedcard .glint {color:#ffab7d;position:absolute;right:5%;top:13%;width:36px;height:35px;fill:currentColor;stroke:none;z-index:-1}
+#phoneSettings .setfoot {flex:none;padding:13px var(--gut) max(18px,env(safe-area-inset-bottom));border-top:1px solid #ffffff10;background:#1b1c1f}
+#phoneSettings .setfoot button {width:100%;height:50px;background:#e74414;box-shadow:inset 0 1px 0 #ffffff24;border-radius:15px;color:white;font-size:16px;letter-spacing:-.024em;font-weight:670}
+#phoneSettings .setfoot svg {width:19px;stroke-width:2.4}
+#phoneSettings .setfield {display:flex;flex-direction:column;gap:7px;font-weight:550;font-size:13px;color:#d6d6da;margin-top:14px;letter-spacing:-.012em}
+#phoneSettings .setfield input {display:block;width:100%;font-size:16px;letter-spacing:-.02em;min-width:0;max-width:100%;background:#121315;border:1px solid #393a40;height:45px;color:white;font-weight:430;border-radius:12px;padding:0 12px}
+#phoneSettings .setfield input::placeholder {font-size:14px;color:#92949d}
+#phoneSettings .setfield input::-webkit-date-and-time-value {text-align:left}
+#phoneSettings .setfields {display:grid;grid-template-columns:1.72fr 1fr;gap:10px}
+#phoneSettings .setfields>* {min-width:0}
+#phoneSettings .settoggle {display:flex;align-items:center;justify-content:space-between;font-size:15px;letter-spacing:-.024em;gap:10px;min-height:44px;font-weight:550;cursor:pointer}
+#phoneSettings .settoggle input {appearance:none;width:46px;height:27px;padding:3px;flex:none;border:none;background:#47484f;border-radius:30px;cursor:pointer;transition:background .15s}
+#phoneSettings .settoggle input:before {display:block;content:"";width:21px;height:21px;border-radius:50%;background:white;box-shadow:0 1px 3px #0004;transition:transform .16s}
+#phoneSettings .settoggle input:checked {background:#f15020}
+#phoneSettings .settoggle input:checked:before {transform:translateX(19px)}
+#phoneSettings .settoggle+p {margin-top:0}
+#phoneSettings .setdanger {margin:13px 0 0;min-height:44px;padding:0 14px;width:100%;border:1px solid #653536;color:#ff9289;background:#352324;font-size:14px}
+#phoneSettings .setdanger svg {width:17px}
+#phoneSettings .sgroup .setdanger+p {margin-top:8px}
+#phoneSettings .watchcount {margin-left:auto;font-size:12px;letter-spacing:0;color:#ff9c79;background:#42241b;border-radius:20px;padding:6px 10px;font-weight:600}
+#phoneSettings .setform .formerror {color:#ffa18c!important;font-weight:550}
+#phoneSettings .sgroup #clearconfirm {background:#292327;padding:14px;border-radius:15px}
+#phoneSettings #clearconfirm p {margin:0 0 12px}
+#phoneSettings #clearconfirm div {display:flex;gap:10px}
+#phoneSettings #clearconfirm button {flex:1;font-size:14px;min-height:44px;margin:0;background:#38393e}
+#phoneSettings #clearconfirm .setdanger {background:#ac3429;color:white}
+#phoneSettings .setscroll>section>.sgroup:last-child {padding-bottom:5px}
+@container (height < 760px){
+#phoneSettings {height:94%}
+#phoneSettings .sgroup {padding:16px 0}
+#phoneSettings h3 {margin-bottom:10px}
+#phoneSettings .setfoot {padding-block:10px max(13px,env(safe-area-inset-bottom))}
+#phoneSettings .setfoot button {height:46px}
+#phoneSettings .schedcard {min-height:120px;padding:13px}
+#phoneSettings .schedcard img {width:39%}
+}
+@container (height < 510px){
+#phoneSettings {height:100%;border-radius:0;padding-top:4px}
+#phoneSettings:before {display:none}
+#phoneSettings .head {margin-bottom:0}
+#phoneSettings .head h2 {font-size:19px}
+#phoneSettings .settabs button {height:36px}
+#phoneSettings .setfoot {padding-block:6px}
+#phoneSettings .setfoot button {height:40px}
+}
+@container (width < 350px){
+#phoneSettings .setseg button {padding:0 2px}
+#phoneSettings .schedcard img {width:39%}
+#phoneSettings .schedcard {padding:14px 11px}
+}
+#phoneSettings #view0:has(#scheduleFields:not([hidden]))>.sgroup {display:none}
+#phoneSettings #view0:has(#scheduleFields:not([hidden]))>.schedcard {margin-top:18px}
+#phoneSettings #view0:has(#scheduleFields:not([hidden])) #scheduleBtn svg {transform:rotate(-90deg)}
+#phoneSettings .setform input[aria-invalid=true] {border-color:#ff8970}
+#phoneSettings .setform .setfields .setfield {margin-top:4px}
+#phoneSettings .sgroup .setfields+.settoggle {margin-top:14px}
+@container(height < 680px) {
+#phoneSettings .setseg button {min-height:38px}
+#phoneSettings .sgroup {padding:13px 0}
+#phoneSettings .sgroup p {margin-top:7px}
+#phoneSettings .schedcard {padding:12px;min-height:110px}
+}
+#settingsmodal #phoneSettings #membertools .member-identity:has(.phone-host-status) {display:grid;grid-template-columns:1fr auto;gap:4px 8px;align-items:center}
+#settingsmodal #phoneSettings #membertools .member-identity:has(.phone-host-status) [data-sync-health] {display:none}
+#settingsmodal #phoneSettings #membertools .member-identity:has(.phone-host-status) .member-name+.member-role {grid-column:2;grid-row:1 / span 2}
+#phoneSettings .phone-host-status {font-size:12px;color:#b4b5bb;display:flex;align-items:center;gap:6px}
+#phoneSettings .phone-host-status.offline:before {background:#ff9760}
+#phoneSettings .phone-host-status:before {content:'';width:7px;height:7px;border-radius:50%;background:#75ddb2}
+#phoneSettings #phoneMemberList .member-actions {padding:0}
+body:has(#phoneSettings) #toast {bottom:max(85px,calc(env(safe-area-inset-bottom) + 76px))}

@@ -216,6 +216,7 @@
   menu.addEventListener('click',e=>{
     if (mobile && e.target.closest('button')) closeLayers();
   });
+  get('settings').addEventListener('click', () => { if (mobile) closeLayers(); });
   const input = get('url'), originalPlaceholder = input.placeholder;
   // Keep the real link form inline until playback starts. Never reparent the media.
   function placeSource() {
@@ -292,6 +293,8 @@
     if (mobile === mq.matches) return;
     if (!mq.matches) return restore();
     mobile = true;
+    // The original settings dialog remains available if the phone module cannot load.
+    import('/phone-settings.js').catch(error => console.warn('Phone settings unavailable', error));
     room.classList.add('mobile-cinema');
     get('menumodal').classList.add('hidden');
     sources.append(source,sourceHint);
@@ -308,6 +311,7 @@
     trigger.onclick = () => openSheet(phoneMenu);
     people.querySelector('.mobile-sheet-head').after(users);
     extras.append(menuQueue,menu,tools,get('chat-privacy'),menuEnd);
+    options.querySelector('.phone-hint').before(get('settings'));
     input.placeholder = 'Paste a video link';
     window.setChatCollapsed?.(false);
     paintEnd();
