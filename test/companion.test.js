@@ -4,7 +4,8 @@ const vm = require('node:vm');
 const fs = require('node:fs');
 const path = require('node:path');
 
-function harness(saved = {}) {
+function harness(saved = {}, {mobile=false, mediaAction=true} = {}) {
+  const visibility = new Set();
   const store = new Map(Object.entries(saved)), actions = {}, notices = [], toasts = [], timers = new Map();
   let timerId = 0, pipCalls = 0, playCalls = 0, room = 'MOVIE1', opened = 0;
   function element() {
@@ -23,10 +24,15 @@ function harness(saved = {}) {
   const context = vm.createContext({
     console, URL, Notification, isSecureContext: true,
     localStorage: { getItem: k => store.get(k), setItem: (k, v) => store.set(k, v) },
-    navigator: { mediaSession: { setActionHandler: (k, v) => actions[k] = v },
+    navigator: { userAgentData:{ mobile }, mediaSession: { setActionHandler(k,v) {
+        if (!mediaAction) throw Error('Unsupported action');
+        actions[k]=v;
+      } },
       serviceWorker: { register: async () => reg, addEventListener() {} } },
     document: { hidden: false, hasFocus: () => true, pictureInPictureEnabled: true, createElement: element,
-      addEventListener() {}, async exitPictureInPicture() { this.pictureInPictureElement = null; } },
+      addEventListener(k,fn) { if(k==='visibilitychange') visibility.add(fn); },
+      removeEventListener(k,fn) { if(k==='visibilitychange') visibility.delete(fn); },
+      async exitPictureInPicture() { this.pictureInPictureElement = null; } },
     location: { origin: 'https://watchify.test', pathname: '/' }, addEventListener() {}, focus() {},
     setTimeout: fn => { timers.set(++timerId, fn); return timerId; }, clearTimeout: id => timers.delete(id)
   });
@@ -35,6 +41,10 @@ function harness(saved = {}) {
     toast: s => toasts.push(s), openChat: () => opened++, overlay, autoToggle, notifyButton });
   api.setPlayer({ el });
   return { api, context, el, actions, store, notices, toasts, overlay, autoToggle, notifyButton, reg, timers,
+    async hide(hidden = true) {
+      context.document.hidden = hidden;
+      await Promise.all([...visibility].map(fn => fn()));
+    },
     setRoom(v) { room = v; }, pipCalls: () => pipCalls, playCalls: () => playCalls,
     opened: () => opened, requests: () => permissionRequests };
 }
@@ -146,4 +156,73 @@ test('notification click focuses the matching room without reloading and rejects
     await pending;
   }
   assert.deepEqual(calls, ['focus', 'watchify-open-chat']);
+});
+
+
+test('mobile Home and desktop tab fallback restore only an automatically opened video', async () => {
+  for (const browser of [{mobile:true}, {mediaAction:false}]) {
+    const h = harness({},browser);
+    await h.hide();
+    assert.equal(h.context.document.pictureInPictureElement,h.el);
+    await h.hide(false);
+    assert.equal(h.context.document.pictureInPictureElement,null);
+    await h.api.miniPlayer();
+    await h.hide();
+    await h.hide(false);
+    assert.equal(h.context.document.pictureInPictureElement,h.el);
+    assert.equal(h.pipCalls(),2);
+    assert.equal(h.playCalls(),0);
+  }
+});
+
+test('desktop native action takes precedence over page visibility', async () => {
+  const h = harness();
+  await h.hide();
+  assert.equal(h.pipCalls(),0);
+  await h.actions.enterpictureinpicture();
+  assert.equal(h.pipCalls(),1);
+});
+
+test('background requests respect opt-out, pause, ended media, other PiP and disposal', async () => {
+  const h = harness({'wp-auto-pip':'0'},{mobile:true});
+  await h.hide();
+  h.autoToggle.checked=true; h.autoToggle.onchange();
+  h.el.paused=true; await h.hide();
+  h.el.paused=false; h.el.ended=true; await h.hide();
+  h.el.ended=false; h.context.document.pictureInPictureElement={}; await h.hide();
+  h.context.document.pictureInPictureElement=null;
+  h.api.dispose(); await h.hide();
+  assert.equal(h.pipCalls(),0);
+  assert.equal(h.el.autoPictureInPicture,false);
+  assert.equal(h.playCalls(),0);
+});
+
+test('a rapid return during a background request does not leave a floating window', async () => {
+  const h = harness({},{mobile:true});
+  let resolve, requests=0;
+  h.el.requestPictureInPicture=async () => {
+    requests++;
+    await new Promise(done => { resolve=done; });
+    h.context.document.pictureInPictureElement=h.el;
+  };
+  const pending=h.hide();
+  await h.actions.enterpictureinpicture();
+  await h.hide(false);
+  resolve();
+  await pending;
+  assert.equal(requests,1);
+  assert.equal(h.context.document.pictureInPictureElement,null);
+});
+
+test('denied automatic PiP stays silent and the outer button remains usable', async () => {
+  const h = harness({},{mobile:true});
+  const request=h.el.requestPictureInPicture;
+  h.el.requestPictureInPicture=async () => { throw Error('NotAllowedError'); };
+  await h.hide();
+  await h.hide(false);
+  assert.deepEqual(h.toasts,[]);
+  h.el.requestPictureInPicture=request;
+  await h.api.miniPlayer();
+  assert.equal(h.pipCalls(),1);
+  assert.equal(h.playCalls(),0);
 });

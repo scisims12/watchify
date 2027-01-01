@@ -7,6 +7,7 @@
     let notifications = read('wp-chat-alerts', '0') === '1';
     let video = null, cleanupVideo = () => {}, registrationPromise, desktopNotice;
     let alertEpoch = 0, disposed = false;
+    let pendingPip = null, backgroundPip = null, hasPipAction = false;
     const cards = new Map();
     function read(key, fallback) { try { return localStorage.getItem(key) ?? fallback; } catch { return fallback; } }
     function save(key, value) { try { localStorage.setItem(key, value); } catch {} }
@@ -15,20 +16,41 @@
         !!(el.webkitSupportsPresentationMode && el.webkitSupportsPresentationMode('picture-in-picture')));
     }
     function isPip(el) { return !!el && (document.pictureInPictureElement === el || el.webkitPresentationMode === 'picture-in-picture'); }
-    async function miniPlayer(automatic = false) {
+    async function exitPip(el) {
+      if (document.pictureInPictureElement === el) await document.exitPictureInPicture();
+      else if (el.webkitPresentationMode === 'picture-in-picture') el.webkitSetPresentationMode('inline');
+    }
+    // Only reverse a fallback request we made. The browser owns native auto PiP.
+    function restoreInline() {
+      const el = backgroundPip;
+      backgroundPip = null;
+      if (el && isPip(el)) exitPip(el).catch(() => {});
+    }
+    async function miniPlayer(automatic = false, background = false) {
       const el = getPlayer()?.el;
-      if (automatic && (!autoPip || !getRoom() || !el || el.paused)) return;
-      if (!canPip(el)) { if (!automatic) toast('Mini-player is available for uploaded, Drive and direct videos in supported browsers.'); return; }
+      if (disposed || pendingPip) return;
+      if (automatic && (!autoPip || !getRoom() || !el || video !== el || el.paused ||
+          el.ended || el.disablePictureInPicture || el.readyState === 0 ||
+          document.pictureInPictureElement || isPip(el))) return;
+      pendingPip = el;
       try {
+        if (!canPip(el)) { if (!automatic) toast('Mini-player is available for uploaded, Drive and direct videos in supported browsers.'); return; }
         if (isPip(el)) {
-          if (automatic) return;
-          if (document.pictureInPictureElement) await document.exitPictureInPicture();
-          else el.webkitSetPresentationMode('inline');
-        } else if (document.pictureInPictureEnabled && el.requestPictureInPicture) {
+          backgroundPip = null;
+          await exitPip(el);
+          return;
+        }
+        if (document.pictureInPictureEnabled && el.requestPictureInPicture) {
           await el.requestPictureInPicture();
         } else el.webkitSetPresentationMode('picture-in-picture');
+        if (background) {
+          backgroundPip = el;
+          if (!document.hidden || !autoPip || video !== el || !getRoom()) restoreInline();
+        }
       } catch {
         if (!automatic) toast('Mini-player could not open. Start the video, then try again or check browser permissions.');
+      } finally {
+        pendingPip = null;
       }
     }
     function mediaState() {
@@ -36,12 +58,21 @@
       try { navigator.mediaSession.playbackState = !video ? 'none' : video.paused ? 'paused' : 'playing'; } catch {}
     }
     function setPlayer(player, title = 'Watchify') {
+      if (video !== player?.el) restoreInline();
       cleanupVideo(); video = player?.el || null;
       if (video) {
         const el = video;
         const events = ['play', 'pause', 'ended'];
         events.forEach(e => el.addEventListener(e, mediaState));
-        cleanupVideo = () => events.forEach(e => el.removeEventListener(e, mediaState));
+        const onExit = () => { if (backgroundPip === el && !isPip(el)) backgroundPip = null; };
+        el.addEventListener('leavepictureinpicture', onExit);
+        el.addEventListener('webkitpresentationmodechanged', onExit);
+        cleanupVideo = () => {
+          events.forEach(e => el.removeEventListener(e, mediaState));
+          el.removeEventListener('leavepictureinpicture', onExit);
+          el.removeEventListener('webkitpresentationmodechanged', onExit);
+          if ('autoPictureInPicture' in el) el.autoPictureInPicture = false;
+        };
         // Safari may use this hint when the user leaves a playing video.
         if ('autoPictureInPicture' in el) el.autoPictureInPicture = autoPip;
       } else cleanupVideo = () => {};
@@ -53,10 +84,24 @@
       return canPip(video);
     }
     // The browser invokes this when its automatic PiP eligibility/permission rules permit.
-    try { navigator.mediaSession?.setActionHandler('enterpictureinpicture', () => miniPlayer(true)); } catch {}
+    try {
+      if (navigator.mediaSession?.setActionHandler) {
+        navigator.mediaSession.setActionHandler('enterpictureinpicture', () => miniPlayer(true));
+        hasPipAction = true;
+      }
+    } catch {}
+    function onVisibility() {
+      if (!document.hidden) return restoreInline();
+      // Mobile browsers may accept the media action without firing it on Home.
+      // Leave desktop Chrome's eligibility check and permission prompt to Chrome.
+      const mobile = navigator.userAgentData?.mobile || root.matchMedia?.('(pointer: coarse)').matches;
+      if (!hasPipAction || mobile) return miniPlayer(true, true);
+    }
+    document.addEventListener('visibilitychange', onVisibility);
     autoToggle.checked = autoPip;
     autoToggle.onchange = () => {
       autoPip = autoToggle.checked; save('wp-auto-pip', autoPip ? '1' : '0');
+      if (!autoPip) restoreInline();
       if (video && 'autoPictureInPicture' in video) video.autoPictureInPicture = autoPip;
     };
     function notificationSupport() { return root.isSecureContext && 'Notification' in root; }
@@ -142,7 +187,15 @@
       setPlayer(null);
     }
     paintNotifications();
-    return { setPlayer, miniPlayer, alertMessage, clearPreviews, reset, canPip, dispose() { disposed = true; reset(); } };
+    function dispose() {
+      disposed = true;
+      document.removeEventListener('visibilitychange', onVisibility);
+      if (hasPipAction) {
+        try { navigator.mediaSession.setActionHandler('enterpictureinpicture', null); } catch {}
+      }
+      reset();
+    }
+    return { setPlayer, miniPlayer, alertMessage, clearPreviews, reset, canPip, dispose };
   }
   root.WatchifyCompanion = { create };
 })(typeof window === 'undefined' ? globalThis : window);

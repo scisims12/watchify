@@ -117,7 +117,7 @@ On production, register `https://watchify.mixify.co.in/google-drive/callback` an
 <details>
 <summary><strong>Mini-player and chat alerts</strong></summary>
 
-- **Auto mini-player** is on by default. Supported browsers can open video Picture-in-Picture when you switch tabs, subject to their site permissions and playback requirements. The app never forces playback or opens a new window from a visibility-change event.
+- **Auto mini-player** is on by default. When a video is playing, supported browsers can open Picture-in-Picture on a tab switch. Watchify also requests it when a mobile browser goes into the background, including on Home. Browser and OS permissions still apply. Some browsers require a tap or fullscreen playback. Paused videos stay paused. To turn automatic requests off, use **Tools** on desktop or **Player tools → More controls** on mobile.
 - Use **Mini-player** before switching apps when automatic PiP is unavailable. Uploaded, Google Drive and direct/HLS HTML5 videos support this where the browser exposes standard PiP or Safari presentation mode. YouTube and Vimeo embeds use their own browser/provider controls.
 - Incoming messages appear over the movie for eight seconds, with at most three previews. Tap a preview to open chat. On iPhone, Watchify's fullscreen button uses the screen-filling page layout so chat remains visible. Native video fullscreen and native PiP cannot display HTML chat overlays.
 - Press **Enable chat alerts** once to grant notification permission. While the party remains open, messages received in another tab/window or native PiP can appear as system notifications. Clicking one focuses the matching room and opens chat. Turning alerts off leaves fullscreen previews enabled.

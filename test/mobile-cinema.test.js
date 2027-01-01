@@ -57,7 +57,10 @@ test('phone menu keeps secondary controls in tools and restores the desktop menu
    ['Room members','Player tools','Invite friends']);
  assert.match(phoneMenu,/\bexit,/);
  assert.match(js,/option\('exit','Leave room',showLeave\)/);
- assert.match(js,/options\.append\(theatre,option\('mini','Mini-player'[\s\S]*?option\('upload','Choose a video'/);
+ assert.match(js,/options\.append\(theatre,option\('upload','Choose a video'/);
+ assert.doesNotMatch(js,/option\('mini','Mini-player'/);
+ assert.match(js,/iconButton\('mini','Mini-player',\(\)=>get\('open-mini-player'\)\.click\(\)/);
+ assert.match(js,/bar\.append\(mini,playerTools\)/);
 });
 
 test('room refresh leaves phone reactions beside the player on resize',()=>{

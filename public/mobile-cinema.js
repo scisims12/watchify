@@ -204,9 +204,7 @@
   }
   const extras = make('details','phone-extras');
   extras.append(make('summary','','More controls'));
-  options.append(theatre,option('mini','Mini-player',runControl('open-mini-player')),
-    option('upload','Choose a video',runControl('empty-upload')),
-    hint('Choose a video from your device. Mini-player support depends on your browser.'),extras);
+  options.append(theatre,option('upload','Choose a video',runControl('empty-upload')),extras);
   const menuQueue = option('queue','Video queue',runControl('queuebtn'));
   const menuEnd = option('end','End party',runControl('endparty'));
   menuEnd.classList.add('phone-danger');
@@ -311,7 +309,7 @@
     trigger.onclick = () => openSheet(phoneMenu);
     people.querySelector('.mobile-sheet-head').after(users);
     extras.append(menuQueue,menu,tools,get('chat-privacy'),menuEnd);
-    options.querySelector('.phone-hint').before(get('settings'));
+    extras.before(get('settings'));
     input.placeholder = 'Paste a video link';
     window.setChatCollapsed?.(false);
     paintEnd();
